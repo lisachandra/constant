@@ -6,6 +6,7 @@ import {
 	type ConstantUpdatePayload,
 	createBindableEventSink,
 	createConstantUpdatePayload,
+	deriveConstantSourceKey,
 	deserializeConstant,
 	type PersistedConstantGroup,
 	serializeConstant,
@@ -215,6 +216,96 @@ describe("constant", () => {
 		const clientConstant = new Constant().add("WALK_SPEED", 16);
 
 		expect(() => clientConstant.add("WALK_SPEED", 20)).toThrow("Duplicate constant definition");
+	});
+});
+
+describe("explicit source key", () => {
+	it("should use the explicit key instead of the call-stack source", () => {
+		expect.hasAssertions();
+
+		const explicit = new Constant("ReplicatedStorage.TS.shared.constants.arena").add(
+			"BALL_RADIUS",
+			3.25,
+		);
+		const implicit = new Constant().add("BALL_RADIUS", 3.25);
+
+		expect(explicit.getDefinitions().size()).toBe(1);
+		expect(implicit.getDefinitions().size()).toBe(1);
+	});
+
+	it("should keep two explicitly keyed groups independent even when the stack collapses", () => {
+		expect.hasAssertions();
+
+		/*
+		 * This is the bundled case: caller identity is gone, so only the explicit key separates
+		 * the groups. Both declare the same name; neither store may see the other's definition.
+		 */
+		const arena = new Constant("key.arena").add("MS_PER_SECOND", 1000);
+		const codec = new Constant("key.codec").add("MS_PER_SECOND", 1000);
+
+		expect(arena.getDefinitions().size()).toBe(1);
+		expect(codec.getDefinitions().size()).toBe(1);
+		expect(arena.getDefinitions().has("MS_PER_SECOND")).toBe(true);
+		expect(codec.getDefinitions().has("MS_PER_SECOND")).toBe(true);
+	});
+
+	it("should still reject a duplicate name within one explicitly keyed group", () => {
+		expect.hasAssertions();
+
+		const group = new Constant("key.single").add("MS_PER_SECOND", 1000);
+
+		expect(() => group.add("MS_PER_SECOND", 2000)).toThrow("Duplicate constant definition");
+	});
+});
+
+describe("deriveConstantSourceKey", () => {
+	it("should be deterministic for the same input and salt", () => {
+		expect.hasAssertions();
+
+		const first = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+		const second = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+
+		expect(first).toBe(second);
+		expect(first.size()).toBe(8);
+	});
+
+	it("should give different keys to different modules", () => {
+		expect.hasAssertions();
+
+		const arena = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+		const audio = deriveConstantSourceKey(
+			"ReplicatedStorage.TS.client.systems.audio.vehicleAudio",
+		);
+
+		expect(arena).never.toBe(audio);
+	});
+
+	it("should change every key when the salt changes", () => {
+		expect.hasAssertions();
+
+		const unsalted = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+		const salted = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena", "v1");
+
+		expect(unsalted).never.toBe(salted);
+	});
+
+	it("should not contain the readable path", () => {
+		expect.hasAssertions();
+
+		const key = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+
+		expect(key.find("constants")[0]).toBeUndefined();
+		expect(key.find("arena")[0]).toBeUndefined();
+	});
+
+	it("should produce a usable persisted key that resolves to its own group", () => {
+		expect.hasAssertions();
+
+		const key = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena");
+		const group = new Constant(key).add("BALL_RADIUS", 3.25);
+
+		expect(group.getPersistPath()).toBe(activePersistPath);
+		expect(group.getDefinitions().has("BALL_RADIUS")).toBe(true);
 	});
 });
 

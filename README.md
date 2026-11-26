@@ -100,6 +100,89 @@ Tagged Roblox values are stored as objects:
 }
 ```
 
+### Source keys are recovered from the call stack
+
+The key a `Constant` writes under is **not** passed by the caller. `Constant`'s constructor
+asks the runtime which chunk called it:
+
+```lua
+local function getCallerSourcePath()
+	return `{(debug.info(3, "s"))}`
+end
+```
+
+So `src/client/main.client.ts` writes under `src/client/main.client.ts` because frame 3 of the
+stack is that module's own chunk. Two consequences follow, and both matter if you post-process
+the compiled output:
+
+- **The key is a chunk identity, not a file identity.** `debug.info(n, "s")` reports the source
+  of the chunk a function was compiled into. Anything that merges modules into one chunk — a
+  bundler inlining `require` targets, for instance — makes every merged module report the
+  _enclosing_ chunk instead of its own.
+- **The frame offset `3` is fixed.** It assumes exactly `module → Constant.constructor →
+getCallerSourcePath`. A wrapper that adds a call level shifts the answer.
+
+Failure is silent rather than loud: an unrecognised key simply misses the persisted lookup and
+the module falls back to its script defaults, so a post-processed build can drop every stored
+override while still booting and running.
+
+### Bundling and `debug.info`
+
+This package is **not affected** by the bundler in its own right: it lives in `node_modules`,
+which darklua configurations normally exclude, so it keeps its own chunk. The exposure is in the
+modules that _call_ it. When a bundler inlines those modules into a single entry chunk, every
+inlined `new Constant()` reports the entry chunk's path, so they all share one key.
+
+Two things break at that point:
+
+1. **Overrides are dropped.** The shared key is not a persisted key (entry points are not
+   modules that declare constants), so every inlined module reads an empty group and uses its
+   defaults.
+2. **Names can collide.** Modules that were separate stores now contribute to what looks like the
+   same source. If they declare a name twice — a common case, since unrelated modules may both
+   want `MS_PER_SECOND` — the duplicate-definition `error` can fire at boot.
+
+If you bundle, the calling modules must not be inlined. Keeping them as separate ModuleScripts
+preserves the chunk boundary the key depends on. Alternatively, pass an explicit key to the
+constructor, which a bundler integration can inject at build time:
+
+```ts
+const c = new Constant("ReplicatedStorage.TS.shared.constants.arena")
+	.add("BALL_RADIUS", 3.26)
+	.build();
+```
+
+The argument is used verbatim as the persisted key, so it can also be opaque — see below.
+
+### Hiding the key with `deriveConstantSourceKey`
+
+A source path embedded as a string literal is readable in a decompiled bundle: it hands a reader
+a module map even when the code itself is minified. `deriveConstantSourceKey` derives a short
+opaque key from the path instead:
+
+```ts
+import { Constant, deriveConstantSourceKey } from "@lisachandra/constant";
+
+const key = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena", BUILD_SALT);
+const c = new Constant(key).add("BALL_RADIUS", 3.26).build();
+```
+
+The persisted file must be written with the same keys, so the derivation has to run in both the
+build and the runtime — regenerate the JSON whenever the salt changes.
+
+Three properties are deliberate, and worth knowing before relying on them:
+
+- **It hashes, it does not encrypt.** FNV-1a is used because it is cheap, deterministic and
+  needs no host API. An attacker can brute-force a known module name against the salt, and can
+  already recover module structure by decompiling everything else. This removes the _free_
+  module map; it is not a secrecy boundary.
+- **The salt is a release input, not a secret.** It ships in the bundle by construction. Treat
+  it the way the mangler's seed is treated: rotate it with releases, never depend on it being
+  unknown.
+- **A hash change fails closed.** Change the salt and every key changes, so a stale persisted
+  file stops matching instead of binding to a wrong group. That is the reason to hash the path
+  rather than truncate or renumber it.
+
 ## Iris editor
 
 The runtime package uses the actual `@rbxts/iris` APIs:

@@ -9,6 +9,8 @@ import:
     - "@isentinel/dict-rbxts"
 
 words:
+    - bit32
+    - bxor
     - deepseek
     - diracrules
     - gsub

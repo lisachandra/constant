@@ -99,6 +99,42 @@ function getCallerSourcePath(): string {
 	return debug.info(3, "s")[0];
 }
 
+/**
+ * Derives a stable, opaque key from a source path.
+ *
+ * The source path is used only as a lookup key, so it does not have to be readable. Shipping the
+ * plain path means shipping a module map: a reader can see exactly which modules declare constants
+ * and what they are called. Passing the path through this function instead yields a short opaque
+ * key, so the emitted bundle carries no readable module names.
+ *
+ * The mapping is deterministic for a given `salt`, which is what lets the persisted file and the
+ * runtime agree: regenerate both with the same salt and the keys match. Change the salt and every
+ * key changes, so a stale persisted file stops matching rather than silently binding to the wrong
+ * group.
+ *
+ * This is FNV-1a, not a cryptographic hash. It is chosen because it is cheap, deterministic, and
+ * needs no host API, and because the requirement here is "not readable", not "not reversible" — an
+ * attacker can already see the module structure by decompiling the rest of the code. Treat the salt
+ * as an obfuscation input, not as a secret key.
+ *
+ * @param sourcePath - Source path to derive an opaque key from.
+ * @param salt - Per-release salt; keep it stable for as long as persisted files must match.
+ * @returns Hex-encoded opaque key, safe to embed as a string literal.
+ */
+export function deriveConstantSourceKey(sourcePath: string, salt = ""): string {
+	const input = `${salt}:${sourcePath}`;
+	let hash = 0x811c9dc5;
+	for (let index = 0; index < input.size(); index++) {
+		// `index + 1` is always within the string, so the default is only for the type.
+		const [code = 0] = string.byte(input, index + 1);
+		hash = bit32.bxor(hash, code);
+		// FNV prime 16777619, applied in 32-bit space.
+		hash = bit32.band(hash * 0x01000193, 0xffffffff);
+	}
+
+	return string.format("%08x", hash);
+}
+
 function normalizeConfiguredModule(persistModule: ConfiguredConstantModule): PersistedConstantFile {
 	return persistModule;
 }
@@ -146,9 +182,21 @@ export class Constant<T extends object = object> {
 	private replicationServerHandle: undefined | ConstantReplicationServerHandle;
 	private readonly store: ConstantStore<T>;
 
-	constructor() {
+	/**
+	 * Creates a constant group bound to this module's persisted entry.
+	 *
+	 * @param sourceKey - Explicit key for this module's persisted group. When omitted, the key is
+	 *   recovered from the call stack (`debug.info(3, "s")`), which requires this module to remain
+	 *   its own chunk. Build tooling that merges modules — a bundler inlining `require` targets —
+	 *   must inject a key, because every merged module would otherwise report the enclosing chunk
+	 *   and share a single group.
+	 *
+	 *   The value is used verbatim as the persisted key, so it need not be a source path: opaque or
+	 *   hashed keys work as well, provided the persisted file uses the same key.
+	 */
+	constructor(sourceKey?: string) {
 		const scope = getCurrentScope();
-		const sourcePath = getCallerSourcePath();
+		const sourcePath = sourceKey ?? getCallerSourcePath();
 		const configured = getConfiguredConstantRuntime(scope);
 		const persisted = configured.persistedBySource[sourcePath] ?? {};
 		this.editorSetup = configured.editorSetup;
