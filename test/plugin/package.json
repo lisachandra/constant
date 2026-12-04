@@ -1,6 +1,6 @@
 {
 	"name": "@lisachandra/test-plugin",
-	"version": "0.0.0",
+	"version": "0.0.1",
 	"private": true,
 	"description": "Plugin test place for validating constant Studio bridge and io-serve integration.",
 	"keywords": [

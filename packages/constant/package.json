@@ -1,6 +1,6 @@
 {
 	"name": "@lisachandra/constant",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": false,
 	"description": "Strongly-typed, chainable runtime constants with JSON persistence and Studio Iris editing for roblox-ts.",
 	"keywords": [
