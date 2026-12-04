@@ -52,7 +52,7 @@ jobs:
 
       - name: Version packages
         if: steps.check.outputs.has_changesets == 'true'
-        run: pnpm version
+        run: pnpm run version
 
       - name: Commit release
         if: steps.check.outputs.has_changesets == 'true'
