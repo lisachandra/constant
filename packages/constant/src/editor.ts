@@ -389,6 +389,10 @@ export function mountConstantEditor<T extends object>(
 	store: ConstantStore<T>,
 	options: ConstantEditorOptions = {},
 ): () => void {
+	if (!RunService.IsStudio()) {
+		return () => {};
+	}
+
 	ensureReplicatedClientEditorListenerInstalled();
 
 	const editorId = createEditorId(
@@ -461,6 +465,10 @@ export function bindConstantEditorHotkey<T extends object>(
 	keyCode: Enum.KeyCode,
 	options: ConstantEditorOptions = {},
 ): () => void {
+	if (!RunService.IsStudio()) {
+		return () => {};
+	}
+
 	ensureReplicatedClientEditorListenerInstalled();
 	let disconnectEditor: undefined | (() => void);
 	const inputConnection = UserInputService.InputBegan.Connect((input, processed) => {
@@ -789,6 +797,6 @@ function renderWidget<T extends object>(
 	Iris.Text([`${definition.name}: ${formatValue(definition.currentValue)}`]);
 }
 
-if (RunService.IsClient()) {
+if (RunService.IsStudio() && RunService.IsClient()) {
 	ensureReplicatedClientEditorListenerInstalled();
 }

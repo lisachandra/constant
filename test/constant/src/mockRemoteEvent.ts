@@ -46,10 +46,15 @@ export class MockRemoteEvent {
 		},
 	};
 
+	public player = {} as Player;
+
 	public FireServer(...args: Array<unknown>): void {
-		const mockPlayer = {} as Player;
+		this.FireServerFrom(this.player, ...args);
+	}
+
+	public FireServerFrom(player: Player, ...args: Array<unknown>): void {
 		for (const cb of this.serverConnections) {
-			cb(mockPlayer, ...args);
+			cb(player, ...args);
 		}
 	}
 

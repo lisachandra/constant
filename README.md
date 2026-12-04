@@ -154,34 +154,36 @@ const c = new Constant("ReplicatedStorage.TS.shared.constants.arena")
 
 The argument is used verbatim as the persisted key, so it can also be opaque — see below.
 
-### Hiding the key with `deriveConstantSourceKey`
+### Stable opaque keys and strict configuration
 
-A source path embedded as a string literal is readable in a decompiled bundle: it hands a reader
-a module map even when the code itself is minified. `deriveConstantSourceKey` derives a short
-opaque key from the path instead:
+To avoid embedding module paths in bundled callers, author a stable opaque literal and use the
+same key in the persisted JSON. Assign each group its own key, even when several groups are
+declared in one file. Keep the path-to-key map in authoring tooling, outside shipped code.
 
 ```ts
-import { Constant, deriveConstantSourceKey } from "@lisachandra/constant";
+configureConstant("src/client/constants.json", constants, undefined, {
+	requireExplicitKeys: true,
+});
 
-const key = deriveConstantSourceKey("ReplicatedStorage.TS.shared.constants.arena", BUILD_SALT);
-const c = new Constant(key).add("BALL_RADIUS", 3.26).build();
+const c = new Constant("g_09c8c0e6d696ec89850d3f6c").add("BALL_RADIUS", 3.26).build();
 ```
 
-The persisted file must be written with the same keys, so the derivation has to run in both the
-build and the runtime — regenerate the JSON whenever the salt changes.
+With `requireExplicitKeys`, construction rejects missing/empty keys, keys absent from the
+configured registry, and duplicate claims within that runtime scope. Include empty groups for
+callers without saved overrides. Client and server configuration are independent; a shared
+module needs an entry in both registries. Without this opt-in, missing groups retain the legacy
+default-value fallback.
 
-Three properties are deliberate, and worth knowing before relying on them:
+Migrate each old group's current values **and** `_defaults` to its new key before enabling strict
+configuration. Split groups by their declared constant names when a legacy chunk contains several
+groups; reject ambiguous or unclaimed overrides rather than discarding them. The persistence file
+paths stay unchanged. Keep assigned IDs stable across file moves and releases; rotating them is a
+data migration, not a release-hardening step.
 
-- **It hashes, it does not encrypt.** FNV-1a is used because it is cheap, deterministic and
-  needs no host API. An attacker can brute-force a known module name against the salt, and can
-  already recover module structure by decompiling everything else. This removes the _free_
-  module map; it is not a secrecy boundary.
-- **The salt is a release input, not a secret.** It ships in the bundle by construction. Treat
-  it the way the mangler's seed is treated: rotate it with releases, never depend on it being
-  unknown.
-- **A hash change fails closed.** Change the salt and every key changes, so a stale persisted
-  file stops matching instead of binding to a wrong group. That is the reason to hash the path
-  rather than truncate or renumber it.
+`deriveConstantSourceKey(sourcePath, salt?)` remains a deterministic, noncryptographic helper.
+Calling it at runtime does **not** remove the source-path argument from the bundle. If using it to
+assign an authored key, perform the derivation in build/authoring tooling and embed only the result.
+Neither the hash nor an opaque ID is a secrecy or authorization boundary.
 
 ## Iris editor
 
@@ -235,18 +237,32 @@ import { connectPluginTransport, getOrCreatePluginTransportEvent } from "@lisach
 
 ## Remote replication
 
-Server-authoritative update pipeline — client editors send update requests to the server, which validates, applies, and broadcasts the approved state back to all clients.
+Editor replication is Studio-only. Outside Studio, editor mounting/hotkeys and replication handles
+are inert; importing the editor does not install its client listener. This is authoring transport,
+not a production configuration channel.
+
+Both client-authored group registration and edits deny by default. Explicitly authorize each:
 
 ```ts
 import { configureAutomaticConstantReplication } from "@lisachandra/constant";
+import { RunService } from "@rbxts/services";
 
 configureAutomaticConstantReplication({
-	canEdit: (player, request) => {
-		// Only allow edits from specific players
-		return true;
-	},
+	canRegister: (player) => RunService.IsStudio() && player.UserId === AUTHOR_USER_ID,
+	canEdit: (player) => RunService.IsStudio() && player.UserId === AUTHOR_USER_ID,
 });
 ```
+
+The relay validates bounded payloads before permission callbacks, store creation, or broadcast.
+Each automatic client group belongs to its registering player; duplicate bootstrap requests do not
+replace it, and another player cannot claim or update it. Registrations allow at most 128
+definitions, each player may own at most 32 groups, and the automatic relay accepts at most 30
+requests per player per second. Player removal clears ownership and budgets. Reconfiguring the
+automatic relay clears its mirrored stores and request state.
+
+Approved updates persist and broadcast the server store's current/default values rather than
+trusting a request's proposed default. Direct server replication handles also validate and bound
+requests, with a separate budget per handle. Keep authorization narrow even in Studio.
 
 ## Plugin pipeline
 

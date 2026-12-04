@@ -66,6 +66,7 @@ export {
 	getOrCreateTransportEvent,
 	publishBindableTransport,
 } from "./transport";
+export { installTuningOperands, readTuningOperands, type TuningOperand } from "./tuning";
 export type {
 	AddConstant,
 	ConfiguredConstantModule,
@@ -84,9 +85,11 @@ export type {
 export { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
 
 interface ConstantRuntimeConfiguration {
+	claimedKeys: Set<string>;
 	editorSetup?: ConstantReplicatedEditorOptions;
 	persistedBySource: PersistedConstantFile;
 	persistPath: string;
+	requireExplicitKeys: boolean;
 }
 
 const configuredConstants = new Map<ConstantScope, ConstantRuntimeConfiguration>();
@@ -100,26 +103,17 @@ function getCallerSourcePath(): string {
 }
 
 /**
- * Derives a stable, opaque key from a source path.
+ * Derives a deterministic, noncryptographic group key from a source path and salt.
  *
- * The source path is used only as a lookup key, so it does not have to be readable. Shipping the
- * plain path means shipping a module map: a reader can see exactly which modules declare constants
- * and what they are called. Passing the path through this function instead yields a short opaque
- * key, so the emitted bundle carries no readable module names.
- *
- * The mapping is deterministic for a given `salt`, which is what lets the persisted file and the
- * runtime agree: regenerate both with the same salt and the keys match. Change the salt and every
- * key changes, so a stale persisted file stops matching rather than silently binding to the wrong
- * group.
- *
- * This is FNV-1a, not a cryptographic hash. It is chosen because it is cheap, deterministic, and
- * needs no host API, and because the requirement here is "not readable", not "not reversible" — an
- * attacker can already see the module structure by decompiling the rest of the code. Treat the salt
- * as an obfuscation input, not as a secret key.
+ * Runtime hashing does not remove its source-path argument from the emitted bundle. To avoid
+ * shipping that path, derive the key in authoring/build tooling and embed only the result. Keep
+ * assigned keys and salt stable while persisted groups must match; changing either requires
+ * migrating current values and defaults. Without strict configuration, an unmatched group falls
+ * back to authored defaults. This helper is not a secrecy or authorization boundary.
  *
  * @param sourcePath - Source path to derive an opaque key from.
- * @param salt - Per-release salt; keep it stable for as long as persisted files must match.
- * @returns Hex-encoded opaque key, safe to embed as a string literal.
+ * @param salt - Stable identity input, not a secret or a rotating release seed.
+ * @returns Hex-encoded group key; callers must check for collisions.
  */
 export function deriveConstantSourceKey(sourcePath: string, salt = ""): string {
 	const input = `${salt}:${sourcePath}`;
@@ -144,12 +138,16 @@ function normalizeConfiguredModule(persistModule: ConfiguredConstantModule): Per
  *
  * @param persistPath - The JSON path used by Studio persistence and replication metadata.
  * @param persistModule - The imported persisted JSON module for this environment.
+ * @param editorSetup - Studio-only automatic editor presentation and hotkey options.
+ * @param options - With requireExplicitKeys, constructors reject missing, unconfigured, or
+ *   duplicate keys.
  * @throws If called more than once for the same environment scope.
  */
 export function configureConstant(
 	persistPath: string,
 	persistModule: ConfiguredConstantModule,
 	editorSetup?: { keyCode?: Enum.KeyCode; title?: string },
+	options: { requireExplicitKeys?: boolean } = {},
 ): void {
 	const scope = getCurrentScope();
 	if (configuredConstants.has(scope)) {
@@ -157,9 +155,11 @@ export function configureConstant(
 	}
 
 	configuredConstants.set(scope, {
+		claimedKeys: new Set<string>(),
 		editorSetup,
 		persistedBySource: normalizeConfiguredModule(persistModule),
 		persistPath,
+		requireExplicitKeys: options.requireExplicitKeys ?? false,
 	});
 }
 
@@ -196,13 +196,30 @@ export class Constant<T extends object = object> {
 	 */
 	constructor(sourceKey?: string) {
 		const scope = getCurrentScope();
-		const sourcePath = sourceKey ?? getCallerSourcePath();
 		const configured = getConfiguredConstantRuntime(scope);
-		const persisted = configured.persistedBySource[sourcePath] ?? {};
+		if (configured.requireExplicitKeys && (sourceKey === undefined || sourceKey.size() === 0)) {
+			error("Constant requires an explicit group key.");
+		}
+
+		const sourcePath = sourceKey ?? getCallerSourcePath();
+		const persistedGroup = configured.persistedBySource[sourcePath];
+		if (configured.requireExplicitKeys) {
+			if (!persistedGroup) {
+				error(`Missing configured constant group: ${sourcePath}`);
+			}
+
+			if (configured.claimedKeys.has(sourcePath)) {
+				error(`Duplicate constant group key: ${sourcePath}`);
+			}
+
+			configured.claimedKeys.add(sourcePath);
+		}
+
+		const persisted = persistedGroup ?? {};
 		this.editorSetup = configured.editorSetup;
 		this.store = new ConstantStore(scope, persisted, configured.persistPath, sourcePath);
 
-		if (scope === "client" && configured.editorSetup) {
+		if (scope === "client" && RunService.IsStudio() && configured.editorSetup) {
 			const { keyCode = Enum.KeyCode.F8, title } = configured.editorSetup;
 			task.defer(() => {
 				this.bindEditorHotkey(keyCode, { title });
@@ -320,8 +337,11 @@ export class Constant<T extends object = object> {
 		defaultValue: V,
 	): Constant<AddConstant<T, K, V>> {
 		this.store.add(name, defaultValue);
-		this.ensureAutomaticServerReplication();
-		this.scheduleClientSnapshotSeed();
+		if (RunService.IsStudio()) {
+			this.ensureAutomaticServerReplication();
+			this.scheduleClientSnapshotSeed();
+		}
+
 		return this as unknown as Constant<AddConstant<T, K, V>>;
 	}
 
@@ -381,6 +401,10 @@ export class Constant<T extends object = object> {
 	}
 
 	public mountEditor(options: ConstantEditorOptions = {}): () => void {
+		if (!RunService.IsStudio()) {
+			return () => {};
+		}
+
 		return mountConstantEditor(this.store, {
 			...options,
 			onPersist: this.resolvePersistHandler(options),
@@ -406,6 +430,10 @@ export class Constant<T extends object = object> {
 		keyCode: Enum.KeyCode,
 		options: ConstantEditorOptions = {},
 	): () => void {
+		if (!RunService.IsStudio()) {
+			return () => {};
+		}
+
 		return bindConstantEditorHotkey(this.store, keyCode, {
 			...options,
 			onPersist: this.resolvePersistHandler(options),

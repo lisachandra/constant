@@ -12,9 +12,16 @@ group: overrides were silently dropped, and modules that declared the same name 
 `MS_PER_SECOND`) could trip the duplicate-definition error at boot.
 
 The constructor now accepts an optional key, so build tooling can inject one where the stack
-can no longer supply it. `deriveConstantSourceKey` turns a source path into a short opaque
-key, so the emitted bundle carries no readable module map. It is deterministic per salt,
-which lets the persisted file and the runtime agree; changing the salt changes every key, so
-a stale persisted file fails to match rather than binding to the wrong group.
+can no longer supply it. Assign stable opaque literals and migrate both current values and
+`_defaults` without rotating IDs across releases. `deriveConstantSourceKey` is a deterministic,
+noncryptographic helper; using it at runtime does not remove its source-path argument from the
+bundle. Derive in authoring tooling and embed only the result if the path must not ship.
 
-Both paths are covered by tests in `@lisachandra/test-constant`.
+`configureConstant` accepts a fourth options argument with `requireExplicitKeys`. When enabled,
+construction rejects missing/empty keys, groups absent from the configured registry, and duplicate
+claims in the current runtime scope. Include empty registry entries for groups without overrides.
+The default remains compatible: absent groups use authored defaults, so a changed key does not
+fail closed unless strict configuration is enabled.
+
+Maintained tests cover explicit keys and strict-key rejection/override preservation. They compile;
+runtime verification still requires a working Studio test runner.
