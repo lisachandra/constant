@@ -1,8 +1,5 @@
-import {
-	type ConstantPluginCoordinator,
-	type ConstantPluginCoordinatorOptions,
-	createConstantPluginCoordinator,
-} from "./coordinator";
+import { createConstantPluginCoordinator } from "./coordinator";
+import type { ConstantPluginCoordinator, ConstantPluginCoordinatorOptions } from "./coordinator";
 import type { ConstantScope, PersistedConstantFile } from "./persistence";
 import { createHttpIoServeWriter } from "./writer";
 

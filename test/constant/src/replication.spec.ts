@@ -1,12 +1,4 @@
 import type { ConstantUpdatePayload } from "@lisachandra/constant";
-import {
-	applyReplicationUpdate,
-	configureAutomaticConstantReplication,
-	ConstantStore,
-	createConstantReplicationClient,
-	createConstantReplicationServer,
-	createConstantUpdatePayload,
-} from "@lisachandra/constant";
 import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant/transport";
 import { typeAssertIs } from "@lisachandra/core/utils/type";
 import { createMockInstance, getModuleByTree, mockOnRuntime } from "@lisachandra/test/utils";
@@ -19,25 +11,51 @@ let mockServices: ReturnType<typeof mockOnRuntime<typeof import("@rbxts/services
 
 jest.mock<typeof import("@rbxts/services")>(servicesModule, () => {
 	const originalServices: typeof import("@rbxts/services") = jest.requireActual(servicesModule);
+	const mockRunService = mockOnRuntime(jest, createMockInstance(originalServices.RunService));
 
-	mockServices = mockOnRuntime(jest, createMockInstance(originalServices));
-	return mockServices as never;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jest module factory returns a typed proxy
+	const mockServicesTable = setmetatable(
+		{ RunService: mockRunService },
+		{
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- index fallback over the services module
+			__index: originalServices as never,
+		},
+	) as never;
+	mockServices = mockServicesTable;
+	return mockServicesTable;
 });
 
 const transportModule = getModuleByTree(...$getModuleTree("@lisachandra/constant/transport"));
 let constantRemote = new MockRemoteEvent();
 let editorRemote = new MockRemoteEvent();
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MockRemoteEvent stands in for the real RemoteEvent
+const asRemoteEvent = (event: MockRemoteEvent): RemoteEvent => event as unknown as RemoteEvent;
+
 jest.mock<typeof import("@lisachandra/constant/transport")>(transportModule, () => {
 	const originalTransport: typeof import("@lisachandra/constant/transport") =
 		jest.requireActual(transportModule);
 
-	originalTransport.getOrCreateReplicationEvent = () => constantRemote as unknown as RemoteEvent;
-	originalTransport.getOrCreateReplicatedEditorEvent = () =>
-		editorRemote as unknown as RemoteEvent;
+	originalTransport.getOrCreateReplicationEvent = () => asRemoteEvent(constantRemote);
+	originalTransport.getOrCreateReplicatedEditorEvent = () => asRemoteEvent(editorRemote);
 
 	return originalTransport;
 });
+
+function readPayload(payload: unknown): { name: string; serializedValue: number } {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MockRemoteEvent delivers the payload this spec sent
+	return payload as { name: string; serializedValue: number };
+}
+
+// jest-roblox does not hoist `jest.mock`: import the module under test after the factories register.
+const {
+	applyReplicationUpdate,
+	configureAutomaticConstantReplication,
+	ConstantStore,
+	createConstantReplicationClient,
+	createConstantReplicationServer,
+	createConstantUpdatePayload,
+}: typeof import("@lisachandra/constant") = import("@lisachandra/constant").expect();
 
 describe("constant replication", () => {
 	beforeEach(() => {
@@ -302,7 +320,7 @@ describe("constant replication", () => {
 			let serverReceived: undefined | { name: string; serializedValue: number };
 			const serverConnection = constantRemote.OnServerEvent.Connect(
 				(_player, payload: unknown) => {
-					const p = payload as { name: string; serializedValue: number };
+					const p = readPayload(payload);
 					serverReceived = { name: p.name, serializedValue: p.serializedValue };
 				},
 			);
@@ -343,7 +361,7 @@ describe("constant replication", () => {
 
 			let receivedPayload: undefined | { name: string; serializedValue: number };
 			const connection = constantRemote.OnServerEvent.Connect((_player, payload: unknown) => {
-				const p = payload as { name: string; serializedValue: number };
+				const p = readPayload(payload);
 				receivedPayload = { name: p.name, serializedValue: p.serializedValue };
 			});
 
@@ -513,9 +531,11 @@ describe("constant replication", () => {
 			});
 			constantRemote.FireServer(createClientRegistration());
 			constantRemote.FireServer(createClientRegistration());
-			constantRemote.FireServerFrom({} as Player, createClientRegistration());
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- distinct stand-in sender for ownership tests
+			const otherPlayer = {} as Player;
+			constantRemote.FireServerFrom(otherPlayer, createClientRegistration());
 			constantRemote.FireServerFrom(
-				{} as Player,
+				otherPlayer,
 				createConstantUpdatePayload(
 					"client",
 					"SPEED",

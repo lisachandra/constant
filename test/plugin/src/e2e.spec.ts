@@ -16,6 +16,7 @@ jest.mock<typeof import("@rbxts/services")>(servicesModule, () => {
 	const originalServices: typeof import("@rbxts/services") = jest.requireActual(servicesModule);
 
 	mockServices = mockOnRuntime(jest, createMockInstance(originalServices));
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jest module factory returns a mock proxy
 	return mockServices as never;
 });
 

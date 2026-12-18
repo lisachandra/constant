@@ -15,11 +15,13 @@ configureConstant(
 describe("strict constant group keys", () => {
 	it("should reject a missing explicit key", () => {
 		expect.hasAssertions();
+
 		expect(() => new Constant()).toThrow("Constant requires an explicit group key.");
 	});
 
 	it("should reject an unconfigured group rather than using defaults", () => {
 		expect.hasAssertions();
+
 		expect(() => new Constant("absent")).toThrow("Missing configured constant group: absent");
 	});
 

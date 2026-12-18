@@ -86,6 +86,7 @@ export function isBoundedSerializedConstant(value: unknown): value is Serialized
 		return false;
 	}
 
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- isDenseArray above proved a dense numeric-indexed table
 	for (const entry of tagged.value as Array<number>) {
 		if (typeIs(entry, "number") && math.abs(entry) < math.huge) {
 			continue;

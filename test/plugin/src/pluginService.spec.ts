@@ -59,6 +59,7 @@ describe("plugin persistence service", () => {
 
 		expect(firstWrite.path).toBe("src/client/constants.json");
 		expect(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- writer records untyped JSON contents
 			(firstWrite.contents as Record<string, { WALK_SPEED?: number }>)["src/client/main.ts"]!
 				.WALK_SPEED,
 		).toBe(24);

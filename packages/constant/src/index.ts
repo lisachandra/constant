@@ -2,12 +2,11 @@ import { RunService } from "@rbxts/services";
 
 import { createConstantUpdatePayload } from "./bridge";
 import { bindConstantEditorHotkey, mountConstantEditor } from "./editor";
-import {
-	type ConstantReplicatedEditorOptions,
-	type ConstantReplicationClientHandle,
-	type ConstantReplicationServerHandle,
-	createConstantReplicationClient,
-	createConstantReplicationServer,
+import { createConstantReplicationClient, createConstantReplicationServer } from "./replication";
+import type {
+	ConstantReplicatedEditorOptions,
+	ConstantReplicationClientHandle,
+	ConstantReplicationServerHandle,
 } from "./replication";
 import { ConstantStore } from "./store";
 import { createBindableEventSink } from "./transport";
@@ -342,6 +341,7 @@ export class Constant<T extends object = object> {
 			this.scheduleClientSnapshotSeed();
 		}
 
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- builder adds K to T at the type level only
 		return this as unknown as Constant<AddConstant<T, K, V>>;
 	}
 

@@ -18,7 +18,7 @@ export class ConstantStore<T extends object = object> {
 	private readonly definitions = new Map<string, ConstantDefinition>();
 	private readonly listeners = new Set<() => void>();
 	private readonly liveOverrides = new Map<string, SupportedPrimitive>();
-	private readonly values = {} as T;
+	private readonly values: Record<string, SupportedPrimitive> = {};
 
 	constructor(
 		private readonly scope: ConstantScope,
@@ -37,12 +37,14 @@ export class ConstantStore<T extends object = object> {
 
 		const definition = this.createDefinition(name, defaultValue);
 		this.definitions.set(name, definition);
-		(this.values as Record<string, SupportedPrimitive>)[name] = definition.currentValue;
+		this.values[name] = definition.currentValue;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- builder adds K to T at the type level only
 		return this as unknown as ConstantStore<AddConstant<T, K, V>>;
 	}
 
 	public build(): Readonly<T> {
-		return table.freeze({ ...this.values });
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- values are keyed by the definitions this store owns
+		return table.freeze({ ...this.values }) as unknown as Readonly<T>;
 	}
 
 	public subscribe(listener: () => void): () => void {
@@ -89,7 +91,7 @@ export class ConstantStore<T extends object = object> {
 
 		definition.currentValue = value;
 		definition.hasLiveOverride = true;
-		(this.values as Record<string, SupportedPrimitive>)[name] = value;
+		this.values[name] = value;
 		this.liveOverrides.set(name, value);
 		this.notifyListeners();
 	}
@@ -103,7 +105,7 @@ export class ConstantStore<T extends object = object> {
 		const nextValue = definition.persistedValue ?? definition.defaultValue;
 		definition.currentValue = nextValue;
 		definition.hasLiveOverride = false;
-		(this.values as Record<string, SupportedPrimitive>)[name] = nextValue;
+		this.values[name] = nextValue;
 		this.liveOverrides.delete(name);
 		this.notifyListeners();
 	}
@@ -116,7 +118,7 @@ export class ConstantStore<T extends object = object> {
 
 		definition.currentValue = definition.defaultValue;
 		definition.hasLiveOverride = true;
-		(this.values as Record<string, SupportedPrimitive>)[name] = definition.defaultValue;
+		this.values[name] = definition.defaultValue;
 		this.liveOverrides.set(name, definition.defaultValue);
 		this.notifyListeners();
 	}
@@ -130,7 +132,7 @@ export class ConstantStore<T extends object = object> {
 
 			definition.currentValue = definition.defaultValue;
 			definition.hasLiveOverride = true;
-			(this.values as Record<string, SupportedPrimitive>)[name] = definition.defaultValue;
+			this.values[name] = definition.defaultValue;
 			this.liveOverrides.set(name, definition.defaultValue);
 			reapplied.push(name);
 		}
@@ -168,10 +170,12 @@ export class ConstantStore<T extends object = object> {
 			persistedDefault !== undefined &&
 			serializedEquals(persistedValue, persistedDefault) &&
 			defaultDrifted;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deserialized value matches the authored V default
 		const resolvedPersisted = deserializeConstant(persistedValue, defaultValue) as V;
 		const effectivePersistedValue = shouldMigratePersistedDefault
 			? defaultValue
 			: resolvedPersisted;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- override was written by add/updateValue with the same V
 		const liveOverride = this.liveOverrides.get(name) as V | undefined;
 		const currentValue =
 			liveOverride ?? (persistedValue !== undefined ? effectivePersistedValue : defaultValue);

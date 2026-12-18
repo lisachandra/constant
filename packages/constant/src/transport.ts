@@ -1,7 +1,8 @@
 import { getOrCreateBindableTransportEvent } from "@lisachandra/constant-protocol";
 import { ReplicatedStorage } from "@rbxts/services";
 
-import { type ConstantUpdateSink, createConstantUpdatePayload } from "./bridge";
+import { createConstantUpdatePayload } from "./bridge";
+import type { ConstantUpdateSink } from "./bridge";
 import type {
 	ConstantPersistMode,
 	ConstantScope,
@@ -101,6 +102,7 @@ export function connectBindableTransport(
 	event: BindableEvent = getOrCreateBindableTransportEvent(),
 ): RBXScriptConnection {
 	return event.Event.Connect((payload) => {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- transport writers only fire ConstantUpdatePayload values
 		callback(payload as ConstantUpdatePayload);
 	});
 }

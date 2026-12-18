@@ -4,6 +4,7 @@ import { describe, expect, it } from "@rbxts/jest-globals";
 describe("plugin studio status", () => {
 	it("should reports listening in edit mode when connected", () => {
 		expect.hasAssertions();
+
 		expect(formatConstantStudioPluginStatus({ connected: true, playMode: false })).toBe(
 			"Listening (Edit mode)",
 		);

@@ -43,15 +43,14 @@
 	},
 	"scripts": {
 		"prepare": "pnpm run build",
-		"build": "rbxtsc --verbose --allowCommentDirectives",
-		"dev": "rbxtsc --watch --allowCommentDirectives",
-		"clean": "shx rm -rf out"
+		"build": "shx rm -rf out && sloptor build --type package --no-include",
+		"dev": "sloptor build --type package --no-include --watch",
+		"clean": "shx rm -rf out flamework.build .jest-roblox .rotor"
 	},
 	"dependencies": {
 		"@lisachandra/constant-protocol": "workspace:*"
 	},
 	"devDependencies": {
-		"@isentinel/roblox-ts": "catalog:",
 		"@isentinel/tsconfig": "catalog:",
 		"@lisachandra/types": "catalog:",
 		"@rbxts/compiler-types": "catalog:",

@@ -3,15 +3,14 @@ import {
 	connectBindableTransport,
 	Constant,
 	ConstantStore,
-	type ConstantUpdatePayload,
 	createBindableEventSink,
 	createConstantUpdatePayload,
 	deriveConstantSourceKey,
 	deserializeConstant,
-	type PersistedConstantGroup,
 	serializeConstant,
 	serializedEquals,
 } from "@lisachandra/constant";
+import type { ConstantUpdatePayload, PersistedConstantGroup } from "@lisachandra/constant";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { RunService } from "@rbxts/services";
 
@@ -388,12 +387,16 @@ describe("serialization", () => {
 		let receivedValue = -1;
 		const connection = connectBindableTransport((payload: ConstantUpdatePayload) => {
 			receivedName = payload.name;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this spec publishes a numeric serialized value
 			receivedValue = payload.serializedValue as number;
 		}, event);
 
 		createBindableEventSink(event).publish(
 			createConstantUpdatePayload("client", "WALK_SPEED", 16, 12, "game.TestScript"),
 		);
+
+		// BindableEvent handlers are deferred to the next resumption point.
+		task.wait();
 
 		expect(receivedName).toBe("WALK_SPEED");
 		expect(receivedValue).toBe(16);

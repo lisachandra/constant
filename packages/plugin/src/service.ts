@@ -1,10 +1,8 @@
-import {
-	applyConstantUpdate,
-	type ConstantPluginUpdateRequest,
-	type ConstantScope,
-	getConstantsFilePath,
-	type PersistedConstantFile,
-	resolveConstantsFilePath,
+import { applyConstantUpdate, getConstantsFilePath, resolveConstantsFilePath } from "./persistence";
+import type {
+	ConstantPluginUpdateRequest,
+	ConstantScope,
+	PersistedConstantFile,
 } from "./persistence";
 
 export interface ConstantPersistenceWriter {

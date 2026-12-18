@@ -1,7 +1,5 @@
-import {
-	type ConstantUpdatePayload,
-	isConstantUpdatePayload,
-} from "@lisachandra/constant-protocol";
+import { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
+import type { ConstantUpdatePayload } from "@lisachandra/constant-protocol";
 
 export {
 	type ConstantPluginBootstrapHandle,

@@ -120,7 +120,7 @@ the compiled output:
   bundler inlining `require` targets, for instance — makes every merged module report the
   _enclosing_ chunk instead of its own.
 - **The frame offset `3` is fixed.** It assumes exactly `module → Constant.constructor →
-getCallerSourcePath`. A wrapper that adds a call level shifts the answer.
+  getCallerSourcePath`. A wrapper that adds a call level shifts the answer.
 
 Failure is silent rather than loud: an unrecognised key simply misses the persisted lookup and
 the module falls back to its script defaults, so a post-processed build can drop every stored

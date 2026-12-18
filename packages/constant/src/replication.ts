@@ -1,7 +1,8 @@
 import { isConstantUpdatePayload as isReplicationPayload } from "@lisachandra/constant-protocol";
 import { Players, RunService } from "@rbxts/services";
 
-import { type ConstantUpdateSink, createConstantUpdatePayload } from "./bridge";
+import { createConstantUpdatePayload } from "./bridge";
+import type { ConstantUpdateSink } from "./bridge";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import { isBoundedConstantUpdate, isBoundedRegistration } from "./replicationValidation";
 import {
@@ -16,8 +17,10 @@ import {
 	createBindableEventSink,
 	getOrCreateReplicatedEditorEvent,
 	getOrCreateReplicationEvent,
-	type ReplicatedEditorDefinitionPayload,
-	type ReplicatedEditorRegistrationPayload,
+} from "./transport";
+import type {
+	ReplicatedEditorDefinitionPayload,
+	ReplicatedEditorRegistrationPayload,
 } from "./transport";
 import type {
 	ConstantDefinition,
@@ -265,9 +268,7 @@ function canApplySerializedValue(
 		return definition.kind === "undefined";
 	}
 
-	const normalized = tryReadSerializedValue(
-		serializedValue as undefined | SerializedConstant | Record<string, SerializedConstant>,
-	);
+	const normalized = tryReadSerializedValue(serializedValue);
 	if (normalized === undefined) {
 		return false;
 	}
@@ -300,10 +301,12 @@ export function applyReplicationUpdate<T extends object>(
 		return false;
 	}
 
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
 	const nextValue = deserializeConstant(
 		payload.serializedValue,
 		definition.defaultValue,
 	) as SupportedPrimitive & T[keyof T & string];
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of T
 	constant.updateValue(payload.name as keyof T & string, nextValue);
 	return true;
 }

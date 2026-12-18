@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- RuntimeLib/plugin bootstrap crosses untyped require boundaries */
 /*
  * We do this since our rbxts project is built as 'package' to maintain test portability, instead of 'model'
  * If we built as package it would use TS = _G[script], but this isn't available in plugin environments since nothing required it (server script)

@@ -67,9 +67,7 @@ export function serializeConstant(value: SupportedPrimitive): SerializedConstant
 	error(`Unable to serialize constant value of type ${typeOf(value)}`);
 }
 
-export function tryReadSerializedValue(
-	value: undefined | SerializedConstant | Record<string, SerializedConstant>,
-): undefined | SerializedConstant {
+export function tryReadSerializedValue(value: unknown): undefined | SerializedConstant {
 	if (value === undefined) {
 		return undefined;
 	}
@@ -79,6 +77,7 @@ export function tryReadSerializedValue(
 	}
 
 	if (typeIs(value, "table") && "type" in value) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tagged shape is validated in full by isBoundedSerializedConstant
 		return value as SerializedConstant;
 	}
 

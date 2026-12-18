@@ -6,27 +6,30 @@
 		"$className": "DataModel",
 		"ReplicatedStorage": {
 			"$className": "ReplicatedStorage",
-			"plugin:tests": {
-				"$path": "out"
-			},
-			"rbxts_include": {
+			"TS": {
 				"$className": "Folder",
-				"node_modules": {
+				"tests": {
+					"$path": "out"
+				},
+				"rbxts_include": {
 					"$className": "Folder",
-					"@lisachandra": {
-						"$path": "node_modules/@lisachandra",
-						"constant-protocol": {
-							"$path": "../../packages/constant-protocol/out"
+					"node_modules": {
+						"$className": "Folder",
+						"@lisachandra": {
+							"$path": "node_modules/@lisachandra",
+							"constant-protocol": {
+								"$path": "../../packages/constant-protocol/out"
+							},
+							"plugin": {
+								"$path": "../../packages/plugin/out"
+							}
 						},
-						"plugin": {
-							"$path": "../../packages/plugin/out"
+						"@rbxts": {
+							"$path": "node_modules/@rbxts"
+						},
+						"@rbxts-js": {
+							"$path": "node_modules/@rbxts-js"
 						}
-					},
-					"@rbxts": {
-						"$path": "node_modules/@rbxts"
-					},
-					"@rbxts-js": {
-						"$path": "node_modules/@rbxts-js"
 					}
 				}
 			}

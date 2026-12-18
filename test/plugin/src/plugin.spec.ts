@@ -17,6 +17,7 @@ import { describe, expect, it } from "@rbxts/jest-globals";
 describe("plugin bridge", () => {
 	it("should validates bridge payload shape", () => {
 		expect.hasAssertions();
+
 		expect(
 			isConstantPluginUpdateRequest({
 				name: "WALK_SPEED",
@@ -132,6 +133,9 @@ describe("plugin bridge", () => {
 			sourcePath: "src/server/game.ts",
 		});
 
+		// BindableEvent handlers are deferred to the next resumption point.
+		task.wait();
+
 		expect(receivedName).toBe("WALK_SPEED");
 
 		connection.Disconnect();
@@ -153,6 +157,7 @@ describe("plugin bridge", () => {
 		const bridge = createPluginBridge(() => undefined);
 
 		expect(() => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately malformed payload for validation
 			bridge.forwardUpdate({ scope: "broken" } as never);
 		}).toThrow("Invalid constant plugin update request");
 	});
@@ -209,7 +214,9 @@ describe("persistence internals", () => {
 		};
 		const updated = applyConstantUpdate(applyConstantUpdate(file, r1), r2);
 
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- nested persisted group is untyped at this boundary
 		expect((updated["a.ts"] as Record<string, unknown>).FOO).toBe(10);
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- nested persisted group is untyped at this boundary
 		expect((updated["b.ts"] as Record<string, unknown>).BAR).toBe(20);
 	});
 

@@ -13,5 +13,6 @@ export default defineConfig({
 				},
 			},
 		],
+		setupFiles: ["./out/setup.luau"],
 	},
 });

@@ -46,6 +46,7 @@ export class MockRemoteEvent {
 		},
 	};
 
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default sender stand-in for unit tests
 	public player = {} as Player;
 
 	public FireServer(...args: Array<unknown>): void {

@@ -4,24 +4,21 @@ import { RunService, UserInputService } from "@rbxts/services";
 import { createConstantUpdatePayload } from "./bridge";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import { createConstantReplicationClient } from "./replication";
-import {
-	type EditorSearchResult,
-	getEditorSourceLabel,
-	normalizeSearchQuery,
-	rankEditorGroups,
-} from "./search";
+import { getEditorSourceLabel, normalizeSearchQuery, rankEditorGroups } from "./search";
+import type { EditorSearchResult } from "./search";
 import { formatValue, serializeConstant, serializedEquals } from "./serialize";
 import type { ConstantStore } from "./store";
 import {
 	getOrCreateReplicatedEditorEvent,
 	isReplicatedEditorRegistrationPayload,
-	type ReplicatedEditorRegistrationPayload,
 } from "./transport";
+import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type {
 	ConstantDefinition,
 	ConstantEditorOptions,
 	ConstantPersistMode,
 	ConstantUpdatePayload,
+	PrimitiveKind,
 	SerializedConstant,
 	SupportedPrimitive,
 } from "./types";
@@ -283,6 +280,7 @@ function renderEditorDefinition(
 	}
 
 	if (definition.defaultDrifted && Iris.Button([`Reapply Default ${name}`]).clicked()) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor store has no generic T to key by name
 		editor.store.reapplyDefault(name as never);
 		finalizeEditorValue(
 			editor.store,
@@ -311,6 +309,7 @@ function renderEditorDefinition(
 	}
 
 	if (Iris.Button([`Reset ${name}`]).clicked()) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor store has no generic T to key by name
 		editor.store.resetValue(name as never);
 		editor.dirtyNames.delete(name);
 		const resetDefinition =
@@ -371,7 +370,8 @@ function ensureReplicatedClientEditorListenerInstalled(): void {
 		const options = createReplicatedEditorOptions(payload, replication);
 		const keyCode = getKeyCodeByName(payload.keyCodeName ?? "");
 		const disconnectHotkey = keyCode
-			? bindConstantEditorHotkey(mirrorStore, keyCode, options)
+			? // oxlint-disable-next-line small-rules/no-recursive -- registers the hotkey lazily, not synchronously
+				bindConstantEditorHotkey(mirrorStore, keyCode, options)
 			: () => undefined;
 
 		replicatedClientEditors.set(payload.id, {
@@ -393,6 +393,7 @@ export function mountConstantEditor<T extends object>(
 		return () => {};
 	}
 
+	// oxlint-disable-next-line small-rules/no-recursive -- one-time lazy listener registration, not unbounded recursion
 	ensureReplicatedClientEditorListenerInstalled();
 
 	const editorId = createEditorId(
@@ -469,6 +470,7 @@ export function bindConstantEditorHotkey<T extends object>(
 		return () => {};
 	}
 
+	// oxlint-disable-next-line small-rules/no-recursive -- one-time lazy listener registration, not unbounded recursion
 	ensureReplicatedClientEditorListenerInstalled();
 	let disconnectEditor: undefined | (() => void);
 	const inputConnection = UserInputService.InputBegan.Connect((input, processed) => {
@@ -482,6 +484,7 @@ export function bindConstantEditorHotkey<T extends object>(
 			return;
 		}
 
+		// oxlint-disable-next-line small-rules/no-recursive -- hotkey callback mounts lazily, not synchronously
 		disconnectEditor = mountConstantEditor(store, options);
 	});
 
@@ -537,8 +540,22 @@ function commitEditorValue<T extends object>(
 	state: { dirtyNames: Set<string>; persistMode: ConstantPersistMode },
 	onPersist?: (payload: ConstantUpdatePayload) => void,
 ): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic ConstantStore
 	store.updateValue(name as keyof T & string, value as SupportedPrimitive & T[keyof T & string]);
 	finalizeEditorValue(store, name, state, onPersist);
+}
+
+function readDefinitionValue(definition: ConstantDefinition, kind: "number"): number;
+function readDefinitionValue(definition: ConstantDefinition, kind: "boolean"): boolean;
+function readDefinitionValue(definition: ConstantDefinition, kind: "string"): string;
+function readDefinitionValue(definition: ConstantDefinition, kind: "Color3"): Color3;
+function readDefinitionValue(definition: ConstantDefinition, kind: "Vector3"): Vector3;
+function readDefinitionValue(definition: ConstantDefinition, kind: "CFrame"): CFrame;
+function readDefinitionValue(
+	definition: ConstantDefinition,
+	_kind: PrimitiveKind,
+): SupportedPrimitive {
+	return definition.currentValue;
 }
 
 function syncWidgetState(
@@ -555,56 +572,39 @@ function syncWidgetState(
 	states.serializedValues.set(key, currentSerialized);
 
 	if (definition.kind === "number") {
-		syncState(
-			getOrCreateState(states.numbers, key, definition.currentValue as number),
-			definition.currentValue as number,
-		);
+		const current = readDefinitionValue(definition, "number");
+		syncState(getOrCreateState(states.numbers, key, current), current);
 		return;
 	}
 
 	if (definition.kind === "boolean") {
-		syncState(
-			getOrCreateState(states.booleans, key, definition.currentValue as boolean),
-			definition.currentValue as boolean,
-		);
+		const current = readDefinitionValue(definition, "boolean");
+		syncState(getOrCreateState(states.booleans, key, current), current);
 		return;
 	}
 
 	if (definition.kind === "string") {
-		syncState(
-			getOrCreateState(states.strings, key, definition.currentValue as string),
-			definition.currentValue as string,
-		);
+		const current = readDefinitionValue(definition, "string");
+		syncState(getOrCreateState(states.strings, key, current), current);
 		return;
 	}
 
 	if (definition.kind === "Color3") {
-		syncState(
-			getOrCreateState(states.colors, key, definition.currentValue as Color3),
-			definition.currentValue as Color3,
-		);
-		const color = definition.currentValue as Color3;
-		syncState(
-			getOrCreateState(
-				states.colorVectors,
-				key,
-				new Vector3(color.R * 255, color.G * 255, color.B * 255),
-			),
-			new Vector3(color.R * 255, color.G * 255, color.B * 255),
-		);
+		const color = readDefinitionValue(definition, "Color3");
+		syncState(getOrCreateState(states.colors, key, color), color);
+		const colorVector = new Vector3(color.R * 255, color.G * 255, color.B * 255);
+		syncState(getOrCreateState(states.colorVectors, key, colorVector), colorVector);
 		return;
 	}
 
 	if (definition.kind === "Vector3") {
-		syncState(
-			getOrCreateState(states.vectors, key, definition.currentValue as Vector3),
-			definition.currentValue as Vector3,
-		);
+		const current = readDefinitionValue(definition, "Vector3");
+		syncState(getOrCreateState(states.vectors, key, current), current);
 		return;
 	}
 
 	if (definition.kind === "CFrame") {
-		const cf = definition.currentValue as CFrame;
+		const cf = readDefinitionValue(definition, "CFrame");
 		const [x, y, z] = [cf.Position.X, cf.Position.Y, cf.Position.Z];
 		const rx = math.atan2(cf.LookVector.Y, cf.LookVector.Z);
 		const ry = math.atan2(
@@ -632,11 +632,8 @@ function renderWidget<T extends object>(
 	syncWidgetState(widgetKey, definition, widgetStates);
 
 	if (definition.kind === "number") {
-		const sliderState = getOrCreateState(
-			widgetStates.numbers,
-			widgetKey,
-			definition.currentValue as number,
-		);
+		const current = readDefinitionValue(definition, "number");
+		const sliderState = getOrCreateState(widgetStates.numbers, widgetKey, current);
 		const drag = Iris.DragNum(
 			[
 				definition.name,
@@ -654,11 +651,8 @@ function renderWidget<T extends object>(
 	}
 
 	if (definition.kind === "boolean") {
-		const checkboxState = getOrCreateState(
-			widgetStates.booleans,
-			widgetKey,
-			definition.currentValue as boolean,
-		);
+		const current = readDefinitionValue(definition, "boolean");
+		const checkboxState = getOrCreateState(widgetStates.booleans, widgetKey, current);
 		const checkbox = Iris.Checkbox([definition.name], { isChecked: checkboxState });
 		if (checkbox.checked() || checkbox.unchecked()) {
 			commitEditorValue(
@@ -674,11 +668,8 @@ function renderWidget<T extends object>(
 	}
 
 	if (definition.kind === "string") {
-		const inputState = getOrCreateState(
-			widgetStates.strings,
-			widgetKey,
-			definition.currentValue as string,
-		);
+		const current = readDefinitionValue(definition, "string");
+		const inputState = getOrCreateState(widgetStates.strings, widgetKey, current);
 		const input = Iris.InputText([definition.name], { text: inputState });
 		if (input.textChanged()) {
 			commitEditorValue(store, definition.name, input.state.text.value, state, onPersist);
@@ -688,7 +679,7 @@ function renderWidget<T extends object>(
 	}
 
 	if (definition.kind === "Color3") {
-		const currentColor = definition.currentValue as Color3;
+		const currentColor = readDefinitionValue(definition, "Color3");
 		const colorState = getOrCreateState(
 			widgetStates.colorVectors,
 			widgetKey,
@@ -726,11 +717,8 @@ function renderWidget<T extends object>(
 	}
 
 	if (definition.kind === "Vector3") {
-		const vectorState = getOrCreateState(
-			widgetStates.vectors,
-			widgetKey,
-			definition.currentValue as Vector3,
-		);
+		const current = readDefinitionValue(definition, "Vector3");
+		const vectorState = getOrCreateState(widgetStates.vectors, widgetKey, current);
 		const input = Iris.DragVector3(
 			[
 				definition.name,

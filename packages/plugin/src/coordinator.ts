@@ -1,9 +1,6 @@
 import type { ConstantScope, PersistedConstantFile } from "./persistence";
-import {
-	type ConstantPersistenceWriter,
-	type ConstantPluginPersistenceService,
-	createConstantPluginPersistenceService,
-} from "./service";
+import { createConstantPluginPersistenceService } from "./service";
+import type { ConstantPersistenceWriter, ConstantPluginPersistenceService } from "./service";
 import { connectPluginTransport } from "./transport";
 
 export interface ConstantPluginCoordinator {

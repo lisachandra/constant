@@ -24,6 +24,9 @@ describe("plugin coordinator", () => {
 			sourcePath: "src/client/constants.config.ts",
 		});
 
+		// BindableEvent handlers are deferred to the next resumption point.
+		task.wait();
+
 		const snapshot = coordinator.service.getSnapshot("client");
 
 		expect(snapshot["src/client/constants.config.ts"]!.WALK_SPEED).toBe(24);
@@ -54,6 +57,9 @@ describe("plugin coordinator", () => {
 			serializedValue: true,
 			sourcePath: "src/server/constants.config.ts",
 		});
+
+		// BindableEvent handlers are deferred to the next resumption point.
+		task.wait();
 
 		expect(
 			coordinator.service.getSnapshot("server")["src/server/constants.config.ts"]!.DEBUG,

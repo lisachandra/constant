@@ -1,8 +1,8 @@
 import {
-	type ConstantUpdatePayload,
 	getOrCreateBindableTransportEvent,
 	isConstantUpdatePayload,
 } from "@lisachandra/constant-protocol";
+import type { ConstantUpdatePayload } from "@lisachandra/constant-protocol";
 import { ReplicatedStorage } from "@rbxts/services";
 
 export { CONSTANT_TRANSPORT_EVENT_NAME } from "@lisachandra/constant-protocol";

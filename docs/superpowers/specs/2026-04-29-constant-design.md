@@ -61,7 +61,14 @@ Instances, functions, arrays, and arbitrary tables are rejected at the type leve
 
 ```ts
 type SupportedPrimitive =
-	number | string | boolean | Color3 | Vector3 | CFrame | EnumItem | undefined;
+	| number
+	| string
+	| boolean
+	| Color3
+	| Vector3
+	| CFrame
+	| EnumItem
+	| undefined;
 
 type AddConstant<T, K extends string, V extends SupportedPrimitive> = T & { readonly [P in K]: V };
 

@@ -1,6 +1,7 @@
 import { RunService } from "@rbxts/services";
 
-import { type ConstantPluginBootstrapHandle, startConstantPluginBootstrap } from "./bootstrap";
+import { startConstantPluginBootstrap } from "./bootstrap";
+import type { ConstantPluginBootstrapHandle } from "./bootstrap";
 import { formatConstantStudioPluginStatus } from "./studioState";
 
 const TOOLBAR_NAME = "Constant";

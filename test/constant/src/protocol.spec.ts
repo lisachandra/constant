@@ -1,14 +1,15 @@
 import {
 	CONSTANT_TRANSPORT_EVENT_NAME,
-	type ConstantUpdatePayload,
 	getOrCreateTransportEvent,
 	isConstantUpdatePayload,
 } from "@lisachandra/constant";
+import type { ConstantUpdatePayload } from "@lisachandra/constant";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 describe("constant protocol", () => {
 	it("should event name matches the runtime bridge contract", () => {
 		expect.hasAssertions();
+
 		expect(CONSTANT_TRANSPORT_EVENT_NAME).toBe("Constant");
 	});
 

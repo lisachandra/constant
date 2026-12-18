@@ -13,8 +13,8 @@
 	],
 	"type": "module",
 	"scripts": {
-		"build": "rbxtsc --type game --includePath node_modules/@lisachandra/types/out/include --noInclude --verbose --allowCommentDirectives",
-		"dev": "rbxtsc --type game --includePath node_modules/@lisachandra/types/out/include --noInclude --watch --allowCommentDirectives",
+		"build": "shx rm -rf out && sloptor build --type game --includePath node_modules/@lisachandra/types/out/include --noInclude --allowCommentDirectives",
+		"dev": "sloptor build --type game --includePath node_modules/@lisachandra/types/out/include --noInclude --watch --allowCommentDirectives",
 		"serve": "pnpm run --parallel \"/^serve:.*/\"",
 		"serve:rbx-tree": "io-serve",
 		"serve:sourcemap": "rojo sourcemap --watch default.project.json --output sourcemap.json",
@@ -27,7 +27,6 @@
 		"@rbxts/services": "catalog:"
 	},
 	"devDependencies": {
-		"@isentinel/roblox-ts": "catalog:",
 		"@isentinel/tsconfig": "catalog:",
 		"@rbxts/compiler-types": "catalog:",
 		"@rbxts/types": "catalog:",

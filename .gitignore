@@ -12,6 +12,8 @@ creator-docs/
 .dirac-cache
 .dirac-symbol-index
 .agents
+.agents/references
+.agents/.skill-lock.json
 
 # Local registry credentials (never commit)
 .npmrc
@@ -19,13 +21,22 @@ creator-docs/
 # Dependencies
 node_modules
 
+# sloptor's per-project incremental cache
+.rotor/
+
+# ree (emulator test backend) run recordings
+.cache/
+
+# Machine-local mise overrides; mise.toml carries the committed pins.
+mise.local.toml
+
 # Build output
 out/
 /dist
 /build
 coverage/
 .jest-roblox/
-.jest-roblox-coverage
+.jest-roblox-coverage/
 game-output.log
 jest-output.log
 *.tsbuildinfo

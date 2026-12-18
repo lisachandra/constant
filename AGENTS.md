@@ -4,11 +4,20 @@
 - Use **pnpm** for package management and `./scripts/build.mjs` scopes
   (`all`, `packages`, `test`) for builds.
 
+## References
+
+- [Setup guide](docs/agents/setup-guide.md): fresh copy → build, test lane, adding a package.
+- [Offline runtime parity ledger](docs/agents/offline-runtime-spike.md): what the
+  emulator test lane does and does not emulate.
+
 ## Setup
 
 ```bash
 pnpm setup
 ```
+
+`sloptor` (the compiler) and `ree` (the emulator test backend) come from
+`mise.toml`. Run `mise install` once, or prefix with `mise x --`.
 
 ## Commands
 
@@ -17,10 +26,12 @@ pnpm setup
 | Build all      | `pnpm build`          |
 | Build packages | `pnpm build:packages` |
 | Build tests    | `pnpm build:test`     |
+| Build plugin   | `pnpm build:plugin`   |
 | Dev (watch)    | `pnpm dev`            |
 | Lint           | `pnpm lint:fix`       |
 | Typecheck      | `pnpm typecheck`      |
 | Test           | `pnpm test`           |
+| Drillbit       | `pnpm drillbit`       |
 | Changeset      | `pnpm changeset`      |
 | Version        | `pnpm version`        |
 | Release        | `pnpm release`        |

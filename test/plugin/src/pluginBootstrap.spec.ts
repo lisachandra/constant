@@ -24,6 +24,12 @@ describe("plugin bootstrap shape", () => {
 			sourcePath: "src/client/main.client.ts",
 		});
 
+		/*
+		 * Let the deferred handler run before disconnecting; Disconnect drops
+		 * pending invocations.
+		 */
+		task.wait();
+
 		coordinator.disconnect();
 
 		event.Fire({
@@ -36,6 +42,7 @@ describe("plugin bootstrap shape", () => {
 
 		expect(writes.size()).toBe(1);
 		expect(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- writer records untyped JSON contents
 			(writes[0]!.contents as Record<string, { WALK_SPEED?: number }>)[
 				"src/client/main.client.ts"
 			]!.WALK_SPEED,

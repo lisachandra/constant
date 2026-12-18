@@ -30,8 +30,6 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-        with:
-          ref: ${{ github.sha }}
 
       - name: Validate build
         run: pnpm build
@@ -52,9 +50,7 @@ jobs:
 
       - name: Version packages
         if: steps.check.outputs.has_changesets == 'true'
-        run: pnpm run version
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm version
 
       - name: Commit release
         if: steps.check.outputs.has_changesets == 'true'

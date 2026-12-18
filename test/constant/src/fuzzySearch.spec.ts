@@ -1,10 +1,8 @@
-import {
-	type ConstantDefinition,
-	ConstantStore,
-	type EditorSearchInput,
-	type EditorSearchResult,
-	normalizeSearchQuery,
-	rankEditorGroups,
+import { ConstantStore, normalizeSearchQuery, rankEditorGroups } from "@lisachandra/constant";
+import type {
+	ConstantDefinition,
+	EditorSearchInput,
+	EditorSearchResult,
 } from "@lisachandra/constant";
 import { describe, expect, it } from "@rbxts/jest-globals";
 
