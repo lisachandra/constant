@@ -51,7 +51,7 @@ function readPayload(payload: unknown): { name: string; serializedValue: number 
 const {
 	applyReplicationUpdate,
 	configureAutomaticConstantReplication,
-	ConstantStore,
+	Constant,
 	createConstantReplicationClient,
 	createConstantReplicationServer,
 	createConstantUpdatePayload,
@@ -75,7 +75,10 @@ describe("constant replication", () => {
 		it("should broadcastAll sends current state to all clients", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore("client", {}, "src/client/constants.json", "game.A")
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			})
 				.add("WALK_SPEED", 16)
 				.add("DEBUG", false);
 
@@ -111,12 +114,10 @@ describe("constant replication", () => {
 		it("should server editor registration includes default hotkey", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"server",
-				{},
-				"src/server/constants.json",
-				"game.ServerA",
-			).add("PART_SIZE", 6);
+			const store = new Constant("game.ServerA", {
+				persistPath: "src/server/constants.json",
+				scope: "server",
+			}).add("PART_SIZE", 6);
 
 			const server = createConstantReplicationServer(store, {
 				syncOnPlayerAdded: false,
@@ -142,12 +143,10 @@ describe("constant replication", () => {
 		it("should does not broadcast updates for a different scope", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const server = createConstantReplicationServer(store, {
 				canEdit: () => true,
@@ -184,12 +183,10 @@ describe("constant replication", () => {
 		it("should rejects updates when canEdit returns false", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const server = createConstantReplicationServer(store, {
 				canEdit: () => false,
@@ -225,12 +222,10 @@ describe("constant replication", () => {
 		it("should approves updates when canEdit returns true", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const server = createConstantReplicationServer(store, {
 				canEdit: () => true,
@@ -271,12 +266,10 @@ describe("constant replication", () => {
 		it("should disconnect prevents further updates", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const server = createConstantReplicationServer(store, {
 				canEdit: () => true,
@@ -308,12 +301,10 @@ describe("constant replication", () => {
 		it("should client requestUpdate sends update to server", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const client = createConstantReplicationClient(store);
 
@@ -348,12 +339,10 @@ describe("constant replication", () => {
 		it("should client requestSink publishes payloads", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const client = createConstantReplicationClient(store);
 
@@ -392,12 +381,10 @@ describe("constant replication", () => {
 		it("should applies valid typed updates to the store", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const result = applyReplicationUpdate(store, {
 				name: "WALK_SPEED",
@@ -415,12 +402,10 @@ describe("constant replication", () => {
 		it("should rejects updates for mismatched scope", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const result = applyReplicationUpdate(store, {
 				name: "WALK_SPEED",
@@ -438,12 +423,10 @@ describe("constant replication", () => {
 		it("should rejects updates for mismatched sourcePath", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const result = applyReplicationUpdate(store, {
 				name: "WALK_SPEED",
@@ -460,12 +443,10 @@ describe("constant replication", () => {
 		it("should rejects updates for unknown constant name", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const result = applyReplicationUpdate(store, {
 				name: "UNKNOWN",
@@ -482,12 +463,10 @@ describe("constant replication", () => {
 		it("should rejects updates where serialized value does not match the constrains kind", () => {
 			expect.hasAssertions();
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const result = applyReplicationUpdate(store, {
 				name: "WALK_SPEED",
@@ -642,10 +621,10 @@ describe("constant replication", () => {
 			editorRemote.OnClientEvent.Connect(() => {
 				traffic++;
 			});
-			const store = new ConstantStore("client", {}, "src/client/constants.json", "owned").add(
-				"SPEED",
-				16,
-			);
+			const store = new Constant("owned", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("SPEED", 16);
 			const server = createConstantReplicationServer(store);
 			const client = createConstantReplicationClient(store);
 			server.broadcastAll();
@@ -712,12 +691,10 @@ describe("constant replication", () => {
 
 			configureAutomaticConstantReplication({ canEdit: () => true, canRegister: () => true });
 
-			const store = new ConstantStore(
-				"client",
-				{},
-				"src/client/constants.json",
-				"game.A",
-			).add("WALK_SPEED", 16);
+			const store = new Constant("game.A", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
 
 			const client = createConstantReplicationClient(store);
 

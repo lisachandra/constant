@@ -5,12 +5,12 @@ import type { ConstantDefinition } from "./types";
  * can be searched.
  */
 export interface EditorSearchInput {
-	readonly id?: string;
-	readonly path: string;
-	readonly store: {
+	readonly constant: {
 		getDefinitions(): ReadonlyMap<string, ConstantDefinition>;
 		getDefinitionSetRevision?(): number;
 	};
+	readonly id?: string;
+	readonly path: string;
 }
 
 /**
@@ -298,11 +298,11 @@ function getEditorCacheKey(editor: EditorSearchInput): string {
 }
 
 function getDefinitionSetRevision(editor: EditorSearchInput): number {
-	if (editor.store.getDefinitionSetRevision !== undefined) {
-		return editor.store.getDefinitionSetRevision();
+	if (editor.constant.getDefinitionSetRevision !== undefined) {
+		return editor.constant.getDefinitionSetRevision();
 	}
 
-	return editor.store.getDefinitions().size();
+	return editor.constant.getDefinitions().size();
 }
 
 function buildEditorSearchData(
@@ -312,7 +312,7 @@ function buildEditorSearchData(
 	const label = getEditorSourceLabel(editor.path);
 	const definitions = new Array<CachedDefinitionSearchData>();
 	const sortedDefinitions = new Array<[string, ConstantDefinition]>();
-	for (const [name, definition] of editor.store.getDefinitions()) {
+	for (const [name, definition] of editor.constant.getDefinitions()) {
 		definitions.push({
 			definition,
 			foldedCodes: toFoldedCodes(name),

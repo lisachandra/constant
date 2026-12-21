@@ -1,5 +1,5 @@
 import {
-	ConstantStore,
+	Constant,
 	createConstantEditorOrchestrator,
 	createEditorRenderPlan,
 	createMemoryUpdateSink,
@@ -19,13 +19,17 @@ function createStore(
 	scope: "client" | "server" = "server",
 	persisted: PersistedConstantGroup = {},
 	sourcePath = `game.${scope === "client" ? "Client" : "Server"}`,
-): ConstantStore {
-	let store = new ConstantStore(scope, persisted, `src/${scope}/constants.json`, sourcePath);
+): Constant {
+	let constant = new Constant(sourcePath, {
+		persisted,
+		persistPath: `src/${scope}/constants.json`,
+		scope,
+	});
 	for (const [name, value] of entries) {
-		store = store.add(name, value);
+		constant = constant.add(name, value);
 	}
 
-	return store;
+	return constant;
 }
 
 function requireAt<T>(items: ReadonlyArray<T>, index: number): T {
@@ -41,8 +45,8 @@ function requireFirst<T>(items: ReadonlyArray<T>): T {
 	return requireAt(items, 0);
 }
 
-function readValue(store: ConstantStore, name: string): undefined | SupportedPrimitive {
-	return store.getDefinitions().get(name)?.currentValue;
+function readValue(constant: Constant, name: string): undefined | SupportedPrimitive {
+	return constant.getDefinitions().get(name)?.currentValue;
 }
 
 function createSink(): {
@@ -250,13 +254,13 @@ describe("editor render plan", () => {
 		const port: ReplicatedClientMirrorPort = {
 			createMirror() {
 				return {
+					constant: mirrorStore,
 					options: {
 						onPersist: (payload) => {
 							updates.push(payload);
 						},
 						persistMode: "manual",
 					},
-					store: mirrorStore,
 				};
 			},
 			subscribe(callback) {
@@ -618,12 +622,11 @@ describe("editor render plan", () => {
 			NEW: 5,
 			WALK_SPEED: 24,
 		};
-		let store = new ConstantStore(
-			"server",
+		let store: Constant = new Constant("game.Server", {
 			persisted,
-			"src/server/constants.json",
-			"game.Server",
-		);
+			persistPath: "src/server/constants.json",
+			scope: "server",
+		});
 		store = store.add("WALK_SPEED", 20).add("MAX_HEALTH", 100);
 		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
 		const expansion: {

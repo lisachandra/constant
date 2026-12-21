@@ -1,8 +1,11 @@
 import { isConstantUpdatePayload as isReplicationPayload } from "@lisachandra/constant-protocol";
-import { Players, RunService } from "@rbxts/services";
+import { Players } from "@rbxts/services";
 
 import { createConstantUpdatePayload } from "./bridge";
 import type { ConstantUpdateSink } from "./bridge";
+import type { Constant } from "./facade";
+import { getConstantStore, wrapConstantStore } from "./facadeAccess";
+import { isConstantServerRuntime, isConstantStudioRuntime } from "./facadeGuards";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import { isBoundedConstantUpdate, isBoundedRegistration } from "./replicationValidation";
 import {
@@ -35,11 +38,7 @@ export interface ConstantReplicatedEditorOptions {
 }
 
 export interface AutomaticConstantReplicationOptions {
-	canEdit?: (
-		player: Player,
-		request: ConstantReplicationRequest,
-		constant?: ConstantStore,
-	) => boolean;
+	canEdit?: (player: Player, request: ConstantReplicationRequest, constant?: Constant) => boolean;
 	/** Explicit permission to accept a client-authored group; omitted means deny. */
 	canRegister?: (player: Player, registration: ReplicatedEditorRegistrationPayload) => boolean;
 	editor?: ConstantReplicatedEditorOptions;
@@ -71,13 +70,13 @@ export interface ConstantReplicationServerOptions<T extends object = object> {
 	canEdit?: (
 		player: Player,
 		request: ConstantReplicationRequest,
-		constant: ConstantStore<T>,
+		constant: Constant<T>,
 	) => boolean;
 	editor?: ConstantReplicatedEditorOptions;
 	onApprovedUpdate?: (
 		player: Player,
 		update: ConstantReplicationUpdate,
-		constant: ConstantStore<T>,
+		constant: Constant<T>,
 	) => void;
 	syncOnPlayerAdded?: boolean;
 }
@@ -95,7 +94,7 @@ export function configureAutomaticConstantReplication(
 function getAutomaticCanEdit(
 	player: Player,
 	request: ConstantReplicationRequest,
-	constant?: ConstantStore,
+	constant?: Constant,
 ): boolean {
 	return automaticConstantReplicationOptions.canEdit?.(player, request, constant) ?? false;
 }
@@ -106,7 +105,7 @@ function isReplicationBootstrapPayload(
 	return isBoundedRegistration(value);
 }
 
-function publishConstantSnapshot<T extends object>(constant: ConstantStore<T>): void {
+function publishConstantSnapshot<T extends object>(constant: Constant<T>): void {
 	const sink = createBindableEventSink();
 	for (const [name, definition] of constant.getDefinitions()) {
 		sink.publish(
@@ -131,7 +130,7 @@ function ensureAutomaticClientReplicationRelay(): void {
 	automaticClientReplicationConnection = undefined;
 	automaticPlayerRemovingConnection?.Disconnect();
 	automaticPlayerRemovingConnection = undefined;
-	if (!RunService.IsServer() || !RunService.IsStudio()) {
+	if (!isConstantServerRuntime() || !isConstantStudioRuntime()) {
 		return;
 	}
 
@@ -186,17 +185,18 @@ function ensureAutomaticClientReplicationRelay(): void {
 			stores.set(key, mirroredStore);
 			automaticClientStores.set(player, stores);
 			automaticClientOwners.set(key, player);
+			const mirroredConstant = wrapConstantStore(mirroredStore);
 			editorEvent.FireAllClients(payload);
-			publishConstantSnapshot(mirroredStore);
-			for (const [name, definition] of mirroredStore.getDefinitions()) {
+			publishConstantSnapshot(mirroredConstant);
+			for (const [name, definition] of mirroredConstant.getDefinitions()) {
 				updateEvent.FireAllClients(
 					createConstantUpdatePayload(
-						mirroredStore.getScope(),
+						mirroredConstant.getScope(),
 						name,
 						definition.currentValue,
 						definition.defaultValue,
-						mirroredStore.getSourcePath(),
-						mirroredStore.getPersistPath(),
+						mirroredConstant.getSourcePath(),
+						mirroredConstant.getPersistPath(),
 					),
 				);
 			}
@@ -223,26 +223,27 @@ function ensureAutomaticClientReplicationRelay(): void {
 			return;
 		}
 
-		if (!getAutomaticCanEdit(player, payload, mirroredStore)) {
+		const mirroredConstant = wrapConstantStore(mirroredStore);
+		if (!getAutomaticCanEdit(player, payload, mirroredConstant)) {
 			return;
 		}
 
-		if (!applyReplicationUpdate(mirroredStore, payload)) {
+		if (!applyReplicationUpdate(mirroredConstant, payload)) {
 			return;
 		}
 
-		const definition = mirroredStore.getDefinitions().get(payload.name);
+		const definition = mirroredConstant.getDefinitions().get(payload.name);
 		if (!definition) {
 			return;
 		}
 
 		const approved = createConstantUpdatePayload(
-			mirroredStore.getScope(),
+			mirroredConstant.getScope(),
 			payload.name,
 			definition.currentValue,
 			definition.defaultValue,
-			mirroredStore.getSourcePath(),
-			mirroredStore.getPersistPath(),
+			mirroredConstant.getSourcePath(),
+			mirroredConstant.getPersistPath(),
 		);
 		persistSink.publish(approved);
 		updateEvent.FireAllClients(approved);
@@ -281,22 +282,15 @@ function canApplySerializedValue(
 }
 
 export function applyReplicationUpdate<T extends object>(
-	constant: ConstantStore<T>,
+	constant: Constant<T>,
 	payload: ConstantReplicationUpdate,
 ): boolean {
-	if (payload.scope !== constant.getScope()) {
+	if (!constant.matchesTarget(payload)) {
 		return false;
 	}
 
-	if (payload.sourcePath !== constant.getSourcePath()) {
-		return false;
-	}
-
-	if (payload.persistPath !== constant.getPersistPath()) {
-		return false;
-	}
-
-	const definition = constant.getDefinitions().get(payload.name);
+	const store = getConstantStore(constant);
+	const definition = store.getDefinitions().get(payload.name);
 	if (!definition || !canApplySerializedValue(definition, payload.serializedValue)) {
 		return false;
 	}
@@ -307,12 +301,12 @@ export function applyReplicationUpdate<T extends object>(
 		definition.defaultValue,
 	) as SupportedPrimitive & T[keyof T & string];
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of T
-	constant.updateValue(payload.name as keyof T & string, nextValue);
+	store.updateValue(payload.name as keyof T & string, nextValue);
 	return true;
 }
 
 function createReplicatedEditorRegistrationPayload<T extends object>(
-	constant: ConstantStore<T>,
+	constant: Constant<T>,
 	editor?: ConstantReplicatedEditorOptions,
 ): ReplicatedEditorRegistrationPayload {
 	const definitions = new Array<ReplicatedEditorDefinitionPayload>();
@@ -344,10 +338,10 @@ function createReplicatedEditorRegistrationPayload<T extends object>(
 }
 
 export function createConstantReplicationServer<T extends object>(
-	constant: ConstantStore<T>,
+	constant: Constant<T>,
 	options: ConstantReplicationServerOptions<T> = {},
 ): ConstantReplicationServerHandle {
-	if (!RunService.IsStudio()) {
+	if (!isConstantStudioRuntime()) {
 		return { broadcastAll() {}, disconnect() {} };
 	}
 
@@ -398,15 +392,7 @@ export function createConstantReplicationServer<T extends object>(
 			return;
 		}
 
-		if (payload.scope !== constant.getScope()) {
-			return;
-		}
-
-		if (payload.sourcePath !== constant.getSourcePath()) {
-			return;
-		}
-
-		if (payload.persistPath !== constant.getPersistPath()) {
+		if (!constant.matchesTarget(payload)) {
 			return;
 		}
 
@@ -466,9 +452,9 @@ export function createConstantReplicationServer<T extends object>(
 }
 
 export function createConstantReplicationClient<T extends object>(
-	constant: ConstantStore<T>,
+	constant: Constant<T>,
 ): ConstantReplicationClientHandle {
-	if (!RunService.IsStudio()) {
+	if (!isConstantStudioRuntime()) {
 		return {
 			createRequestSink() {
 				return { publish() {} };
@@ -496,15 +482,7 @@ export function createConstantReplicationClient<T extends object>(
 			return;
 		}
 
-		if (request.scope !== constant.getScope()) {
-			return;
-		}
-
-		if (request.sourcePath !== constant.getSourcePath()) {
-			return;
-		}
-
-		if (request.persistPath !== constant.getPersistPath()) {
+		if (!constant.matchesTarget(request)) {
 			return;
 		}
 
@@ -516,11 +494,7 @@ export function createConstantReplicationClient<T extends object>(
 			return;
 		}
 
-		if (
-			payload.scope === constant.getScope() &&
-			payload.persistPath === constant.getPersistPath() &&
-			payload.sourcePath === constant.getSourcePath()
-		) {
+		if (constant.matchesTarget(payload)) {
 			bootstrapSynchronized = true;
 		}
 

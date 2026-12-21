@@ -1,5 +1,5 @@
 import Iris = require("@rbxts/iris");
-import { RunService, UserInputService } from "@rbxts/services";
+import { UserInputService } from "@rbxts/services";
 
 import {
 	createConstantEditorOrchestrator,
@@ -11,10 +11,12 @@ import type {
 	ReplicatedClientMirrorPort,
 } from "./editorOrchestrator";
 import type { ValueWidgetRenderer } from "./editorValueWidgets";
+import type { Constant } from "./facade";
+import { wrapConstantStore } from "./facadeAccess";
+import { isConstantClientRuntime, isConstantStudioRuntime } from "./facadeGuards";
 import { createStoreFromRegistration } from "./registration";
 import { createConstantReplicationClient } from "./replication";
 import { normalizeSearchQuery } from "./search";
-import type { ConstantStore } from "./store";
 import {
 	getOrCreateReplicatedEditorEvent,
 	isReplicatedEditorRegistrationPayload,
@@ -194,7 +196,7 @@ function ensureSharedEditorMounted(): void {
 		const serverEditors = new Array<RegisteredEditorView>();
 		const clientEditors = new Array<RegisteredEditorView>();
 		for (const editor of editors) {
-			if (editor.store.getScope() === "server") {
+			if (editor.constant.getScope() === "server") {
 				serverEditors.push(editor);
 			} else {
 				clientEditors.push(editor);
@@ -310,7 +312,7 @@ function renderEditorDefinition(
 		Iris.Text(["preview only"]);
 	}
 
-	if (editor.options.allowEditing ?? RunService.IsStudio()) {
+	if (editor.options.allowEditing ?? isConstantStudioRuntime()) {
 		sharedOrchestrator.renderValueWidget(editor.id, name, getIrisRenderer(editor));
 	} else {
 		Iris.Text(["editing disabled"]);
@@ -358,21 +360,22 @@ function createMirrorPort(): ReplicatedClientMirrorPort {
 	return {
 		createMirror(payload) {
 			const mirrorStore = createStoreFromRegistration(payload);
-			const replication = createConstantReplicationClient(mirrorStore);
+			const mirrorConstant = wrapConstantStore(mirrorStore);
+			const replication = createConstantReplicationClient(mirrorConstant);
 			const options = createReplicatedEditorOptions(payload, replication);
 			const keyCode = getKeyCodeByName(payload.keyCodeName ?? "");
 			const disconnectHotkey = keyCode
 				? // oxlint-disable-next-line small-rules/no-recursive -- registers the hotkey lazily, not synchronously
-					bindConstantEditorHotkey(mirrorStore, keyCode, options)
+					bindConstantEditorHotkey(mirrorConstant, keyCode, options)
 				: () => undefined;
 
 			return {
+				constant: mirrorConstant,
 				dispose() {
 					disconnectHotkey();
 					replication.disconnect();
 				},
 				options,
-				store: mirrorStore,
 			};
 		},
 		subscribe(onRegistration) {
@@ -394,7 +397,7 @@ function createMirrorPort(): ReplicatedClientMirrorPort {
 }
 
 function ensureReplicatedClientEditorListenerInstalled(): void {
-	if (replicatedClientListenerInstalled || !RunService.IsClient()) {
+	if (replicatedClientListenerInstalled || !isConstantClientRuntime()) {
 		return;
 	}
 
@@ -404,17 +407,17 @@ function ensureReplicatedClientEditorListenerInstalled(): void {
 }
 
 export function mountConstantEditor<T extends object>(
-	store: ConstantStore<T>,
+	constant: Constant<T>,
 	options: ConstantEditorOptions = {},
 ): () => void {
-	if (!RunService.IsStudio()) {
+	if (!isConstantStudioRuntime()) {
 		return () => {};
 	}
 
 	// oxlint-disable-next-line small-rules/no-recursive -- one-time lazy listener registration, not unbounded recursion
 	ensureReplicatedClientEditorListenerInstalled();
 
-	const registration = sharedOrchestrator.registerEditor(store, options);
+	const registration = sharedOrchestrator.registerEditor(constant, options);
 	ensureSharedEditorMounted();
 
 	return () => {
@@ -428,22 +431,22 @@ export function mountConstantEditor<T extends object>(
  *
  * @example
  * 	```ts
- * 	const cleanup = bindConstantEditorHotkey(store, Enum.KeyCode.F8, {
+ * 	const cleanup = bindConstantEditorHotkey(constants, Enum.KeyCode.F8, {
  * 		title: "Client Constants",
  * 	});
  * 	```;
  *
- * @param store - Constant store backing the editor.
+ * @param constant - Constant facade backing the editor.
  * @param keyCode - Keyboard key that toggles the editor.
  * @param options - Editor options passed through when mounting.
  * @returns Cleanup function that disconnects the hotkey and closes the editor.
  */
 export function bindConstantEditorHotkey<T extends object>(
-	store: ConstantStore<T>,
+	constant: Constant<T>,
 	keyCode: Enum.KeyCode,
 	options: ConstantEditorOptions = {},
 ): () => void {
-	if (!RunService.IsStudio()) {
+	if (!isConstantStudioRuntime()) {
 		return () => {};
 	}
 
@@ -462,7 +465,7 @@ export function bindConstantEditorHotkey<T extends object>(
 		}
 
 		// oxlint-disable-next-line small-rules/no-recursive -- hotkey callback mounts lazily, not synchronously
-		disconnectEditor = mountConstantEditor(store, options);
+		disconnectEditor = mountConstantEditor(constant, options);
 	});
 
 	return () => {
@@ -472,7 +475,7 @@ export function bindConstantEditorHotkey<T extends object>(
 	};
 }
 
-if (RunService.IsStudio() && RunService.IsClient()) {
+if (isConstantStudioRuntime() && isConstantClientRuntime()) {
 	// oxlint-disable-next-line small-rules/no-recursive -- one-time lazy listener registration at module load
 	ensureReplicatedClientEditorListenerInstalled();
 }

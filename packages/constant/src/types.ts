@@ -61,10 +61,10 @@ export type ConstantReplicationRequest = ConstantUpdatePayload;
 export type ConstantReplicationUpdate = ConstantUpdatePayload;
 
 export interface ConstantDefinition<V extends SupportedPrimitive = SupportedPrimitive> {
-	currentValue: V;
+	readonly currentValue: V;
 	readonly defaultDrifted: boolean;
 	readonly defaultValue: V;
-	hasLiveOverride: boolean;
+	readonly hasLiveOverride: boolean;
 	readonly hasPersistedValue: boolean;
 	readonly kind: PrimitiveKind;
 	readonly name: string;

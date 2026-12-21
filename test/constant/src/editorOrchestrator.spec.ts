@@ -1,5 +1,5 @@
 import {
-	ConstantStore,
+	Constant,
 	createConstantEditorOrchestrator,
 	createMemoryUpdateSink,
 } from "@lisachandra/constant";
@@ -17,18 +17,17 @@ function createStore(
 	entries: Array<[string, number | string | boolean]> = [["WALK_SPEED", 16]],
 	persisted: PersistedConstantGroup = {},
 	scope: "client" | "server" = "client",
-): ConstantStore {
-	let store = new ConstantStore(
-		scope,
+): Constant {
+	let constant = new Constant(`game.${scope === "client" ? "Client" : "Server"}`, {
 		persisted,
-		`src/${scope}/constants.json`,
-		`game.${scope === "client" ? "Client" : "Server"}`,
-	);
+		persistPath: `src/${scope}/constants.json`,
+		scope,
+	});
 	for (const [name, value] of entries) {
-		store = store.add(name, value);
+		constant = constant.add(name, value);
 	}
 
-	return store;
+	return constant;
 }
 
 function requireAt<T>(items: ReadonlyArray<T>, index: number): T {
@@ -44,8 +43,8 @@ function requireFirst<T>(items: ReadonlyArray<T>): T {
 	return requireAt(items, 0);
 }
 
-function readValue(store: ConstantStore, name: string): undefined | SupportedPrimitive {
-	return store.getDefinitions().get(name)?.currentValue;
+function readValue(constant: Constant, name: string): undefined | SupportedPrimitive {
+	return constant.getDefinitions().get(name)?.currentValue;
 }
 
 function createNumberRenderer(value: number): ValueWidgetRenderer {
@@ -242,16 +241,15 @@ describe("constant editor orchestrator", () => {
 	it("should reapply drifted defaults and persist them according to persist mode", () => {
 		expect.hasAssertions();
 
-		let store = new ConstantStore(
-			"client",
-			{
+		let store: Constant = new Constant("game.Client", {
+			persisted: {
 				_defaults: { DEBUG: false, WALK_SPEED: 16 },
 				DEBUG: false,
 				WALK_SPEED: 24,
 			},
-			"src/client/constants.json",
-			"game.Client",
-		);
+			persistPath: "src/client/constants.json",
+			scope: "client",
+		});
 		store = store.add("WALK_SPEED", 20).add("DEBUG", false);
 		const { onPersist, updates } = createSink();
 		const orchestrator = createConstantEditorOrchestrator();
@@ -287,8 +285,8 @@ describe("constant editor orchestrator", () => {
 			createMirror() {
 				createMirrorCount += 1;
 				return {
+					constant: mirrorStore,
 					options: { persistMode: "auto" },
-					store: mirrorStore,
 				};
 			},
 			subscribe(onRegistration) {
@@ -365,12 +363,11 @@ describe("constant editor orchestrator", () => {
 	it("should resync a widget after reapplyDefault", () => {
 		expect.hasAssertions();
 
-		let store = new ConstantStore(
-			"client",
-			{ _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
-			"src/client/constants.json",
-			"game.Client",
-		);
+		let store: Constant = new Constant("game.Client", {
+			persisted: { _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
+			persistPath: "src/client/constants.json",
+			scope: "client",
+		});
 		store = store.add("WALK_SPEED", 20);
 		const orchestrator = createConstantEditorOrchestrator();
 		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
@@ -394,16 +391,15 @@ describe("constant editor orchestrator", () => {
 	it("should resync widgets after reapplyDriftedDefaults", () => {
 		expect.hasAssertions();
 
-		let store = new ConstantStore(
-			"client",
-			{
+		let store: Constant = new Constant("game.Client", {
+			persisted: {
 				_defaults: { DEBUG: false, WALK_SPEED: 16 },
 				DEBUG: false,
 				WALK_SPEED: 24,
 			},
-			"src/client/constants.json",
-			"game.Client",
-		);
+			persistPath: "src/client/constants.json",
+			scope: "client",
+		});
 		store = store.add("WALK_SPEED", 20).add("DEBUG", false);
 		const orchestrator = createConstantEditorOrchestrator();
 		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
@@ -434,12 +430,11 @@ describe("constant editor orchestrator", () => {
 	it("should cache formatted current value labels and update immediately on store changes", () => {
 		expect.hasAssertions();
 
-		let store = new ConstantStore(
-			"client",
-			{ _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
-			"src/client/constants.json",
-			"game.Client",
-		);
+		let store: Constant = new Constant("game.Client", {
+			persisted: { _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
+			persistPath: "src/client/constants.json",
+			scope: "client",
+		});
 		store = store.add("WALK_SPEED", 20);
 		const orchestrator = createConstantEditorOrchestrator();
 		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });

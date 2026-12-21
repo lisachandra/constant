@@ -7,6 +7,8 @@ import {
 	syncValueWidget,
 } from "./editorValueWidgets";
 import type { ValueWidgetCache, ValueWidgetRenderer } from "./editorValueWidgets";
+import type { Constant } from "./facade";
+import { getConstantStore } from "./facadeAccess";
 import { createEditorId } from "./registration";
 import { createEditorSearchCache, getEditorSourceLabel, rankEditorGroups } from "./search";
 import type { EditorSearchCache, EditorSearchResult } from "./search";
@@ -26,12 +28,12 @@ export interface EditorDriftCache {
 }
 
 export interface RegisteredEditorView {
+	readonly constant: Constant;
 	readonly dirtyNames: ReadonlySet<string>;
 	readonly driftCache?: EditorDriftCache;
 	readonly id: string;
 	readonly options: ConstantEditorOptions;
 	readonly path: string;
-	readonly store: ConstantStore;
 }
 
 export interface EditorRenderExpansion {
@@ -73,9 +75,9 @@ export interface EditorRenderPlanOptions {
 }
 
 export interface ReplicatedClientMirror {
+	readonly constant: Constant;
 	dispose?(): void;
 	readonly options: ConstantEditorOptions;
-	readonly store: ConstantStore;
 }
 
 export interface ReplicatedClientMirrorPort {
@@ -99,7 +101,7 @@ export interface ConstantEditorOrchestrator {
 	installReplicatedMirrorSync(port: ReplicatedClientMirrorPort): () => void;
 	reapplyDefault(editorId: string, name: string): void;
 	reapplyDriftedDefaults(editorId: string): ReadonlyArray<string>;
-	registerEditor(store: ConstantStore, options?: ConstantEditorOptions): EditorRegistration;
+	registerEditor(constant: Constant, options?: ConstantEditorOptions): EditorRegistration;
 	renderValueWidget(editorId: string, name: string, renderer: ValueWidgetRenderer): void;
 	resetValue(editorId: string, name: string): void;
 	saveAll(editorId: string): void;
@@ -120,6 +122,7 @@ interface EditorRecord {
 
 function createEditorRecord(
 	id: string,
+	constant: Constant,
 	store: ConstantStore,
 	options: ConstantEditorOptions,
 	path: string,
@@ -137,12 +140,12 @@ function createEditorRecord(
 		path,
 		store,
 		view: {
+			constant,
 			dirtyNames,
 			driftCache,
 			id,
 			options,
 			path,
-			store,
 		},
 		widgetCache: createValueWidgetCache(),
 	};
@@ -225,15 +228,15 @@ function finalizeValue(record: EditorRecord, name: string): void {
 }
 
 function getDriftedNames(editor: RegisteredEditorView): Array<string> {
-	const revision = editor.store.getDefinitionSetRevision();
+	const revision = editor.constant.getDefinitionSetRevision();
 	const cache = editor.driftCache;
 	if (cache?.definitionSetRevision === revision) {
 		return cache.names;
 	}
 
 	const driftedNames = new Array<string>();
-	const definitions = editor.store.getDefinitions();
-	for (const name of editor.store.getDefinitionNames()) {
+	const definitions = editor.constant.getDefinitions();
+	for (const name of editor.constant.getDefinitionNames()) {
 		const definition = definitions.get(name);
 		if (definition?.defaultDrifted === true) {
 			driftedNames.push(name);
@@ -261,12 +264,14 @@ export function createEditorGroupRenderPlan(
 	const pageIndex = math.clamp(storedPageIndex, 0, pageCount - 1);
 	const definitions = new Array<[string, ConstantDefinition]>();
 	if (expanded) {
+		const currentDefinitions = editor.constant.getDefinitions();
 		const start = pageIndex * pageSize;
 		const finish = math.min(totalCount, start + pageSize);
 		for (let index = start; index < finish; index++) {
-			const definition = group.definitions[index];
-			if (definition !== undefined) {
-				definitions.push(definition);
+			const entry = group.definitions[index];
+			if (entry !== undefined) {
+				const [name, definition] = entry;
+				definitions.push([name, currentDefinitions.get(name) ?? definition]);
 			}
 		}
 	}
@@ -292,7 +297,7 @@ function getScopeEditors(
 ): Array<RegisteredEditorView> {
 	const editors = new Array<RegisteredEditorView>();
 	for (const editor of orchestrator.getEditors()) {
-		if (editor.store.getScope() === scope) {
+		if (editor.constant.getScope() === scope) {
 			editors.push(editor);
 		}
 	}
@@ -503,23 +508,30 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 	}
 
 	function registerEditor(
-		store: ConstantStore,
+		constant: Constant,
 		options: ConstantEditorOptions = {},
 	): EditorRegistration {
 		const editorId = createEditorId(
-			store.getScope(),
-			store.getPersistPath(),
-			store.getSourcePath(),
+			constant.getScope(),
+			constant.getPersistPath(),
+			constant.getSourcePath(),
 		);
-		const resolvedStore = replicatedClientEditors.get(editorId)?.store ?? store;
-		const record = createEditorRecord(editorId, resolvedStore, options, store.getSourcePath());
+		const resolvedConstant = replicatedClientEditors.get(editorId)?.constant ?? constant;
+		const resolvedStore = getConstantStore(resolvedConstant);
+		const record = createEditorRecord(
+			editorId,
+			resolvedConstant,
+			resolvedStore,
+			options,
+			constant.getSourcePath(),
+		);
 		registerEditorRecord(record);
 		const mountedEditorIds = [editorId];
 
-		if (store.getScope() === "client") {
+		if (constant.getScope() === "client") {
 			for (const [replicatedEditorId, replicatedEditor] of replicatedClientEditors) {
 				if (
-					replicatedEditor.store.getScope() !== "server" ||
+					replicatedEditor.constant.getScope() !== "server" ||
 					registeredEditors.has(replicatedEditorId)
 				) {
 					continue;
@@ -527,9 +539,10 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 
 				const mirrorRecord = createEditorRecord(
 					replicatedEditorId,
-					replicatedEditor.store,
+					replicatedEditor.constant,
+					getConstantStore(replicatedEditor.constant),
 					replicatedEditor.options,
-					replicatedEditor.store.getSourcePath(),
+					replicatedEditor.constant.getSourcePath(),
 				);
 				registerEditorRecord(mirrorRecord);
 				mountedEditorIds.push(replicatedEditorId);
@@ -618,8 +631,8 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 		reapplyDriftedDefaults(editorId) {
 			return reapplyDriftedDefaults(editorId);
 		},
-		registerEditor(store, options) {
-			return registerEditor(store, options);
+		registerEditor(constant, options) {
+			return registerEditor(constant, options);
 		},
 		renderValueWidget(editorId, name, renderer) {
 			renderValueWidget(editorId, name, renderer);

@@ -1,5 +1,5 @@
 import {
-	ConstantStore,
+	Constant,
 	createValueWidgetCache,
 	renderValueWidget,
 	syncValueWidget,
@@ -30,8 +30,11 @@ function requireFirst<T>(items: ReadonlyArray<T>): T {
 	return requireAt(items, 0);
 }
 
-function requireDefinition(store: ConstantStore, name: string): ConstantDefinition {
-	const definition = store.getDefinitions().get(name);
+function requireDefinition<T extends object>(
+	constant: Constant<T>,
+	name: string,
+): ConstantDefinition {
+	const definition = constant.getDefinitions().get(name);
 	if (definition === undefined) {
 		error(`Missing definition: ${name}`);
 	}
@@ -40,21 +43,24 @@ function requireDefinition(store: ConstantStore, name: string): ConstantDefiniti
 }
 
 function updateStoreValue<T extends object>(
-	store: ConstantStore<T>,
+	constant: Constant<T>,
 	name: string,
 	value: SupportedPrimitive,
 ): void {
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises store mutations by definition kind
-	store.updateValue(
-		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises store mutations by definition kind
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises constant mutations by definition kind
+	constant.updateValue(
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises constant mutations by definition kind
 		name as keyof T & string,
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test value matches the added definition kind
 		value as SupportedPrimitive & T[keyof T & string],
 	);
 }
 
-function createStore(): ConstantStore {
-	return new ConstantStore("client", {}, "src/client/constants.json", "game.TestScript");
+function createStore(): Constant {
+	return new Constant("game.TestScript", {
+		persistPath: "src/client/constants.json",
+		scope: "client",
+	});
 }
 
 describe("editor value widgets", () => {
@@ -403,12 +409,13 @@ describe("editor value widgets", () => {
 
 		updateStoreValue(store, "WALK_SPEED", 24);
 		const nextRevision = store.getRevision("WALK_SPEED");
+		const nextDefinition = requireDefinition(store, "WALK_SPEED");
 
 		expect(nextRevision).toBeGreaterThan(revision);
 
 		renderValueWidget(
 			"editor:render",
-			definition,
+			nextDefinition,
 			nextRevision,
 			cache,
 			DEFAULT_NUMBER_OPTIONS,
@@ -465,9 +472,10 @@ describe("editor value widgets", () => {
 
 			updateStoreValue(store, name, nextValue);
 			const nextRevision = store.getRevision(name);
+			const nextDefinition = requireDefinition(store, name);
 
 			expect(nextRevision).toBeGreaterThan(firstRevision);
-			expect(syncValueWidget(key, definition, nextRevision, cache)).toBe(true);
+			expect(syncValueWidget(key, nextDefinition, nextRevision, cache)).toBe(true);
 
 			const observations = new Array<string>();
 			const renderer: ValueWidgetRenderer = {
@@ -493,7 +501,7 @@ describe("editor value widgets", () => {
 			};
 			renderValueWidget(
 				key,
-				definition,
+				nextDefinition,
 				nextRevision,
 				cache,
 				DEFAULT_NUMBER_OPTIONS,

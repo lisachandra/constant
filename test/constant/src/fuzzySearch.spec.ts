@@ -1,4 +1,4 @@
-import { ConstantStore, normalizeSearchQuery, rankEditorGroups } from "@lisachandra/constant";
+import { Constant, normalizeSearchQuery, rankEditorGroups } from "@lisachandra/constant";
 import type {
 	ConstantDefinition,
 	EditorSearchInput,
@@ -7,17 +7,20 @@ import type {
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 interface TestEditor {
+	readonly constant: Constant;
 	readonly path: string;
-	readonly store: ConstantStore;
 }
 
 function makeEditor(path: string, entries: Array<[string, number]>): TestEditor {
-	let store = new ConstantStore("client", {}, "src/client/constants.json", path);
+	let constant: Constant = new Constant(path, {
+		persistPath: "src/client/constants.json",
+		scope: "client",
+	});
 	for (const [name, value] of entries) {
-		store = store.add(name, value);
+		constant = constant.add(name, value);
 	}
 
-	return { path, store };
+	return { constant, path };
 }
 
 function requireGroup<T extends EditorSearchInput>(
