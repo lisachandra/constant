@@ -187,7 +187,7 @@ jobs:
           # recursive `pnpm -r test`, so including it runs every workspace twice.
           #
           # The default lane is the offline emulator backend: compiled Luau runs
-          # inside ree, so CI needs no Roblox credentials and no uploaded place.
+          # inside r-engine, so CI needs no Roblox credentials and no uploaded place.
           pnpm -r --stream --workspace-concurrency=1 test \
             --coverageReporters json-summary --coverageReporters json | tee test_results.txt
 

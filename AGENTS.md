@@ -16,7 +16,7 @@
 pnpm setup
 ```
 
-`sloptor` (the compiler) and `ree` (the pinned emulator test backend) come from
+`sloptor` (the compiler) and `r-engine` (the pinned emulator test backend) come from
 `mise.toml`. Run `mise install` once, or prefix with `mise x --`.
 
 ## Commands
