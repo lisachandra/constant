@@ -292,4 +292,233 @@ describe("editor render plan", () => {
 		expect(requireFirst(updates).serializedValue).toBe(8);
 		orchestrator.dispose();
 	});
+	it("should cap rendered definition rows to one page in an expanded group", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(
+			createStore([
+				["ALPHA", 1],
+				["BRAVO", 2],
+				["CHARLIE", 3],
+				["DELTA", 4],
+				["ECHO", 5],
+			]),
+		);
+		const expanded = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		const group = requireFirst(requireFirst(expanded.scopes).groups);
+		expect(group.definitions.size()).toBe(2);
+		expect(group.page.pageIndex).toBe(0);
+		expect(group.page.pageCount).toBe(3);
+		expect(group.page.totalCount).toBe(5);
+
+		const collapsed = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set(),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		const collapsedGroup = requireFirst(requireFirst(collapsed.scopes).groups);
+		expect(collapsedGroup.definitions.size()).toBe(0);
+		expect(collapsedGroup.page.totalCount).toBe(5);
+		orchestrator.dispose();
+	});
+
+	it("should expose every definition across pages", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(
+			createStore([
+				["ALPHA", 1],
+				["BRAVO", 2],
+				["CHARLIE", 3],
+				["DELTA", 4],
+				["ECHO", 5],
+			]),
+		);
+		const names = new Array<string>();
+		for (let page = 0; page < 3; page++) {
+			orchestrator.setEditorPage(registration.editorId, page);
+			const plan = createEditorRenderPlan(orchestrator, {
+				expansion: {
+					expandedGroups: new Set([registration.editorId]),
+					expandedScopes: new Set(["server"]),
+				},
+				pageSize: 2,
+				searchQuery: "",
+			});
+			const group = requireFirst(requireFirst(plan.scopes).groups);
+			expect(group.page.pageIndex).toBe(page);
+			expect(group.definitions.size() <= 2).toBe(true);
+			for (const [name] of group.definitions) {
+				names.push(name);
+			}
+		}
+
+		expect(names).toEqual(["ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO"]);
+
+		orchestrator.setEditorPage(registration.editorId, 99);
+		const clampedHigh = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		expect(requireFirst(requireFirst(clampedHigh.scopes).groups).page.pageIndex).toBe(2);
+
+		orchestrator.setEditorPage(registration.editorId, -5);
+		const clampedLow = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		expect(requireFirst(requireFirst(clampedLow.scopes).groups).page.pageIndex).toBe(0);
+		orchestrator.dispose();
+	});
+
+	it("should keep search matches visible when filtering shrinks the page count", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(
+			createStore([
+				["ALPHA", 1],
+				["BRAVO", 2],
+				["CHARLIE", 3],
+				["DELTA", 4],
+				["ECHO", 5],
+			]),
+		);
+		orchestrator.setEditorPage(registration.editorId, 2);
+		const plan = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "alpha",
+		});
+		const group = requireFirst(requireFirst(plan.scopes).groups);
+		expect(group.page.pageIndex).toBe(0);
+		expect(group.page.pageCount).toBe(1);
+		expect(group.page.totalCount).toBe(1);
+		expect(group.definitions.size()).toBe(1);
+		expect(group.definitions[0]?.[0]).toBe("ALPHA");
+		orchestrator.dispose();
+	});
+
+	it("should preserve manual dirty state across page changes and expand and collapse cycles", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const { onPersist, updates } = createSink();
+		const registration = orchestrator.registerEditor(
+			createStore([
+				["ALPHA", 1],
+				["BRAVO", 2],
+				["CHARLIE", 3],
+				["DELTA", 4],
+				["ECHO", 5],
+			]),
+			{ onPersist, persistMode: "manual" },
+		);
+		orchestrator.commitValue(registration.editorId, "ALPHA", 10);
+
+		orchestrator.setEditorPage(registration.editorId, 1);
+		const pageTwo = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		const pageTwoGroup = requireFirst(requireFirst(pageTwo.scopes).groups);
+		expect(pageTwoGroup.definitions.size()).toBe(2);
+		expect(pageTwoGroup.dirtyNames.has("ALPHA")).toBe(true);
+
+		const collapsed = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set(),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		expect(requireFirst(requireFirst(collapsed.scopes).groups).definitions.size()).toBe(0);
+
+		orchestrator.setEditorPage(registration.editorId, 0);
+		const pageOne = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		const pageOneGroup = requireFirst(requireFirst(pageOne.scopes).groups);
+		expect(pageOneGroup.definitions[0]?.[0]).toBe("ALPHA");
+		expect(pageOneGroup.dirtyNames.has("ALPHA")).toBe(true);
+
+		orchestrator.saveValue(registration.editorId, "ALPHA");
+		expect(updates.size()).toBe(1);
+		expect(requireFirst(updates).name).toBe("ALPHA");
+		expect(requireFirst(updates).serializedValue).toBe(10);
+		expect(requireFirst(orchestrator.getEditors()).dirtyNames.has("ALPHA")).toBe(false);
+		orchestrator.dispose();
+	});
+
+	it("should save all manual preview changes from definitions on other pages", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const { onPersist, updates } = createSink();
+		const registration = orchestrator.registerEditor(
+			createStore([
+				["ALPHA", 1],
+				["BRAVO", 2],
+				["CHARLIE", 3],
+				["DELTA", 4],
+				["ECHO", 5],
+			]),
+			{ onPersist, persistMode: "manual" },
+		);
+		orchestrator.commitValue(registration.editorId, "ALPHA", 10);
+		orchestrator.commitValue(registration.editorId, "ECHO", 50);
+		orchestrator.setEditorPage(registration.editorId, 1);
+		const plan = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registration.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			pageSize: 2,
+			searchQuery: "",
+		});
+		expect(requireFirst(requireFirst(plan.scopes).groups).definitions.size()).toBe(2);
+
+		orchestrator.saveAll(registration.editorId);
+		expect(updates.size()).toBe(2);
+		expect(requireFirst(updates).name).toBe("ALPHA");
+		expect(requireFirst(updates).serializedValue).toBe(10);
+		expect(requireAt(updates, 1).name).toBe("ECHO");
+		expect(requireAt(updates, 1).serializedValue).toBe(50);
+		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+		orchestrator.dispose();
+	});
+
 });

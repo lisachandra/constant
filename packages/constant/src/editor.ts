@@ -279,6 +279,23 @@ function renderEditorGroup(group: EditorGroupRenderPlan): void {
 		for (const [name, definition] of group.definitions) {
 			renderEditorDefinition(editor, name, definition, persistMode);
 		}
+
+		if (group.page.pageCount > 1) {
+			Iris.Text([`Page ${group.page.pageIndex + 1} of ${group.page.pageCount}`]);
+			if (
+				group.page.pageIndex > 0 &&
+				Iris.Button(["Previous Page"]).clicked()
+			) {
+				sharedOrchestrator.setEditorPage(editor.id, group.page.pageIndex - 1);
+			}
+
+			if (
+				group.page.pageIndex + 1 < group.page.pageCount &&
+				Iris.Button(["Next Page"]).clicked()
+			) {
+				sharedOrchestrator.setEditorPage(editor.id, group.page.pageIndex + 1);
+			}
+		}
 	}
 
 	Iris.End();

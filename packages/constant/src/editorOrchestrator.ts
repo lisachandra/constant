@@ -37,9 +37,18 @@ export interface EditorGroupRenderPlan {
 	readonly dirtyNames: ReadonlySet<string>;
 	readonly driftedNames: ReadonlyArray<string>;
 	readonly editor: RegisteredEditorView;
+	readonly page: EditorPageInfo;
 	readonly persistMode: ConstantPersistMode;
 	readonly sourceLabel: string;
 }
+
+export interface EditorPageInfo {
+	readonly pageCount: number;
+	readonly pageIndex: number;
+	readonly totalCount: number;
+}
+
+export const EDITOR_PAGE_SIZE = 10;
 
 export interface EditorScopeRenderPlan {
 	readonly groups: ReadonlyArray<EditorGroupRenderPlan>;
@@ -52,6 +61,7 @@ export interface EditorRenderPlan {
 
 export interface EditorRenderPlanOptions {
 	readonly expansion: EditorRenderExpansion;
+	readonly pageSize?: number;
 	readonly searchQuery: string;
 }
 
@@ -76,6 +86,7 @@ export interface EditorRegistration {
 export interface ConstantEditorOrchestrator {
 	commitValue(editorId: string, name: string, value: SupportedPrimitive): void;
 	dispose(): void;
+	getEditorPage(editorId: string): number;
 	getEditors(): ReadonlyArray<RegisteredEditorView>;
 	hasEditors(): boolean;
 	installReplicatedMirrorSync(port: ReplicatedClientMirrorPort): () => void;
@@ -93,12 +104,14 @@ export interface ConstantEditorOrchestrator {
 	resetValue(editorId: string, name: string): void;
 	saveAll(editorId: string): void;
 	saveValue(editorId: string, name: string): void;
+	setEditorPage(editorId: string, pageIndex: number): void;
 }
 
 interface EditorRecord {
 	readonly dirtyNames: Set<string>;
 	readonly id: string;
 	readonly options: ConstantEditorOptions;
+	pageIndex: number;
 	readonly path: string;
 	readonly store: ConstantStore;
 	readonly view: RegisteredEditorView;
@@ -116,6 +129,7 @@ function createEditorRecord(
 		dirtyNames,
 		id,
 		options,
+		pageIndex: 0,
 		path,
 		store,
 		view: {
@@ -216,13 +230,36 @@ function getDriftedNames(editor: RegisteredEditorView): Array<string> {
 export function createEditorGroupRenderPlan(
 	group: EditorSearchResult<RegisteredEditorView>,
 	expanded: boolean,
+	page?: { pageIndex?: number; pageSize?: number },
 ): EditorGroupRenderPlan {
 	const { editor } = group;
+	const pageSize = math.max(1, page?.pageSize ?? EDITOR_PAGE_SIZE);
+	const totalCount = group.definitions.size();
+	const pageCount = math.max(1, math.ceil(totalCount / pageSize));
+	const storedPageIndex = page?.pageIndex ?? 0;
+	const pageIndex = math.clamp(storedPageIndex, 0, pageCount - 1);
+	const definitions = new Array<[string, ConstantDefinition]>();
+	if (expanded) {
+		const start = pageIndex * pageSize;
+		const finish = math.min(totalCount, start + pageSize);
+		for (let index = start; index < finish; index++) {
+			const definition = group.definitions[index];
+			if (definition !== undefined) {
+				definitions.push(definition);
+			}
+		}
+	}
+
 	return {
-		definitions: expanded ? group.definitions : [],
+		definitions,
 		dirtyNames: editor.dirtyNames,
 		driftedNames: getDriftedNames(editor),
 		editor,
+		page: {
+			pageCount,
+			pageIndex,
+			totalCount,
+		},
 		persistMode: editor.options.persistMode ?? "manual",
 		sourceLabel: getEditorSourceLabel(editor.path),
 	};
@@ -246,11 +283,17 @@ export function createEditorScopeRenderPlan(
 	orchestrator: ConstantEditorOrchestrator,
 	scope: ConstantScope,
 	searchQuery: string,
+	pageSize = EDITOR_PAGE_SIZE,
 ): EditorScopeRenderPlan {
 	const groups = rankEditorGroups(getScopeEditors(orchestrator, scope), searchQuery);
 	const groupPlans = new Array<EditorGroupRenderPlan>();
 	for (const group of groups) {
-		groupPlans.push(createEditorGroupRenderPlan(group, true));
+		groupPlans.push(
+			createEditorGroupRenderPlan(group, true, {
+				pageIndex: orchestrator.getEditorPage(group.editor.id),
+				pageSize,
+			}),
+		);
 	}
 
 	return {
@@ -263,6 +306,7 @@ export function createEditorRenderPlan(
 	orchestrator: ConstantEditorOrchestrator,
 	options: EditorRenderPlanOptions,
 ): EditorRenderPlan {
+	const pageSize = options.pageSize ?? EDITOR_PAGE_SIZE;
 	const scopes = new Array<EditorScopeRenderPlan>();
 	for (const scope of ["server", "client"] as ReadonlyArray<ConstantScope>) {
 		const scopeEditors = getScopeEditors(orchestrator, scope);
@@ -282,6 +326,10 @@ export function createEditorRenderPlan(
 				createEditorGroupRenderPlan(
 					group,
 					options.expansion.expandedGroups.has(group.editor.id),
+					{
+						pageIndex: orchestrator.getEditorPage(group.editor.id),
+						pageSize,
+					},
 				),
 			);
 		}
@@ -308,6 +356,14 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 
 	function registerEditorRecord(record: EditorRecord): void {
 		registeredEditors.set(record.id, record);
+	}
+
+	function getEditorPage(editorId: string): number {
+		return requireRecord(editorId).pageIndex;
+	}
+
+	function setEditorPage(editorId: string, pageIndex: number): void {
+		requireRecord(editorId).pageIndex = math.max(0, math.floor(pageIndex));
 	}
 
 	function commitValue(editorId: string, name: string, value: SupportedPrimitive): void {
@@ -478,6 +534,9 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 		dispose() {
 			dispose();
 		},
+		getEditorPage(editorId) {
+			return getEditorPage(editorId);
+		},
 		getEditors() {
 			const editors = new Array<RegisteredEditorView>();
 			for (const [, record] of registeredEditors) {
@@ -512,6 +571,9 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 		},
 		saveValue(editorId, name) {
 			saveValue(editorId, name);
+		},
+		setEditorPage(editorId, pageIndex) {
+			setEditorPage(editorId, pageIndex);
 		},
 	};
 }
