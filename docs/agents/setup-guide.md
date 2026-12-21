@@ -30,11 +30,16 @@ mise install
 
 This fetches every pinned binary, including two you will not find on npm:
 
-| Binary         | Role                                                        | Source          |
-| -------------- | ----------------------------------------------------------- | --------------- |
-| `sloptor`      | TypeScript→Luau compiler, type checker, declaration emitter | release fork    |
-| `ree`          | roblox-engine-emulator; runs the default test lane offline  | release fork    |
-| `rojo`, `lune` | project build, Luau scripting                               | public releases |
+| Binary         | Role                                                        | Source                            |
+| -------------- | ----------------------------------------------------------- | --------------------------------- |
+| `sloptor`      | TypeScript→Luau compiler, type checker, declaration emitter | release fork                      |
+| `ree`          | roblox-engine-emulator; runs the default test lane offline  | pinned `lisachandra` release fork |
+| `rojo`, `lune` | project build, Luau scripting                               | public releases                   |
+
+`mise.toml` also pins `r-engine` for the r3 tooling stack, but the test lane
+stays on `ree`: the pinned jest-roblox emulator harness patches
+`debug.loadmodule`, and `r-engine` 0.33.0 rejects writes to `debug` because it
+is a readonly table.
 
 **Done when:** `sloptor version`, `ree --version`, and `rojo --version` all
 print a version.

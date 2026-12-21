@@ -1,7 +1,10 @@
 # Offline Runtime Spike — parity ledger
 
-The default test lane runs compiled Luau inside `ree`
-(roblox-engine-emulator) instead of Roblox Studio. That trades startup cost
+The default test lane runs compiled Luau inside `ree` (the pinned
+`lisachandra/roblox-engine-emulator` fork) instead of Roblox Studio. The lane
+stays on `ree` rather than the `r-engine` tool also pinned in `mise.toml`:
+jest-roblox's emulator harness patches `debug.loadmodule`, and `r-engine`
+0.33.0 rejects writes to `debug` as a readonly table. That trades startup cost
 and a Studio dependency for a reimplementation that does not implement the
 whole engine. This file is the ledger of where the two disagree.
 
