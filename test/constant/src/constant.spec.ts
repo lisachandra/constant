@@ -26,6 +26,9 @@ configureConstant(activePersistPath, {});
 const _builtForTypeTest = new Constant().add("WALK_SPEED", 16).add("DEBUG_RAYCASTS", false).build();
 type _BuildTypeCheck = ExpectType<Equal<typeof _builtForTypeTest.WALK_SPEED, number>>;
 type _BuildTypeCheck2 = ExpectType<Equal<typeof _builtForTypeTest.DEBUG_RAYCASTS, boolean>>;
+type _NoSourcePathSetter = ExpectType<
+	Equal<"setSourcePath" extends keyof ConstantStore ? true : false, false>
+>;
 
 describe("constant", () => {
 	it("should build returns script defaults when no persisted data exists", () => {
@@ -44,6 +47,21 @@ describe("constant", () => {
 
 		expect(constants.getScope()).toBe(RunService.IsClient() ? "client" : "server");
 		expect(constants.getPersistPath()).toBe(activePersistPath);
+	});
+
+	it("should store keep its constructor sourcePath identity immutable", () => {
+		expect.hasAssertions();
+
+		const store = new ConstantStore(
+			"client",
+			{},
+			"src/client/constants.json",
+			"game.TestScript",
+		).add("WALK_SPEED", 16);
+
+		expect(store.getSourcePath()).toBe("game.TestScript");
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- probes a removed public member at runtime
+		expect((store as unknown as Record<string, unknown>).setSourcePath).toBeUndefined();
 	});
 
 	it("should store can seed persisted values and defaults", () => {

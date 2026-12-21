@@ -4,14 +4,9 @@ import { Players, RunService } from "@rbxts/services";
 import { createConstantUpdatePayload } from "./bridge";
 import type { ConstantUpdateSink } from "./bridge";
 import { createEditorId, createStoreFromRegistration } from "./registration";
+import { admitReplicationUpdate } from "./replicationAdmission";
 import { isBoundedConstantUpdate, isBoundedRegistration } from "./replicationValidation";
-import {
-	deserializeConstant,
-	inferKind,
-	serializeConstant,
-	serializedEquals,
-	tryReadSerializedValue,
-} from "./serialize";
+import { deserializeConstant, inferKind, serializeConstant } from "./serialize";
 import type { ConstantStore } from "./store";
 import {
 	createBindableEventSink,
@@ -22,12 +17,7 @@ import type {
 	ReplicatedEditorDefinitionPayload,
 	ReplicatedEditorRegistrationPayload,
 } from "./transport";
-import type {
-	ConstantDefinition,
-	ConstantUpdatePayload,
-	SerializedConstant,
-	SupportedPrimitive,
-} from "./types";
+import type { ConstantUpdatePayload } from "./types";
 
 export interface ConstantReplicatedEditorOptions {
 	keyCode?: Enum.KeyCode;
@@ -35,6 +25,10 @@ export interface ConstantReplicatedEditorOptions {
 }
 
 export interface AutomaticConstantReplicationOptions {
+	/**
+	 * Called once per update with the resolved mirrored store, after the payload identity matches
+	 * that store. Requests with no matching store or mismatched identity do not invoke it.
+	 */
 	canEdit?: (
 		player: Player,
 		request: ConstantReplicationRequest,
@@ -68,6 +62,7 @@ export type ConstantReplicationRequest = ConstantUpdatePayload;
 export type ConstantReplicationUpdate = ConstantUpdatePayload;
 
 export interface ConstantReplicationServerOptions<T extends object = object> {
+	/** Called once per update with the target store after the payload identity matches. */
 	canEdit?: (
 		player: Player,
 		request: ConstantReplicationRequest,
@@ -208,14 +203,6 @@ function ensureAutomaticClientReplicationRelay(): void {
 			return;
 		}
 
-		if (payload.scope !== "client") {
-			return;
-		}
-
-		if (!getAutomaticCanEdit(player, payload)) {
-			return;
-		}
-
 		const mirroredStore = automaticClientStores
 			.get(player)
 			?.get(getStoreKey(payload.sourcePath, payload.persistPath));
@@ -223,24 +210,20 @@ function ensureAutomaticClientReplicationRelay(): void {
 			return;
 		}
 
-		if (!getAutomaticCanEdit(player, payload, mirroredStore)) {
+		const admission = admitReplicationUpdate(mirroredStore, payload, (store) =>
+			getAutomaticCanEdit(player, payload, store),
+		);
+		if (!admission.allowed) {
 			return;
 		}
 
-		if (!applyReplicationUpdate(mirroredStore, payload)) {
-			return;
-		}
-
-		const definition = mirroredStore.getDefinitions().get(payload.name);
-		if (!definition) {
-			return;
-		}
+		admission.commit();
 
 		const approved = createConstantUpdatePayload(
 			mirroredStore.getScope(),
 			payload.name,
-			definition.currentValue,
-			definition.defaultValue,
+			admission.definition.currentValue,
+			admission.definition.defaultValue,
 			mirroredStore.getSourcePath(),
 			mirroredStore.getPersistPath(),
 		);
@@ -260,54 +243,16 @@ export interface ConstantReplicationClientHandle {
 	requestUpdate(request: ConstantReplicationRequest): void;
 }
 
-function canApplySerializedValue(
-	definition: ConstantDefinition,
-	serializedValue: unknown,
-): serializedValue is SerializedConstant {
-	if (serializedValue === undefined) {
-		return definition.kind === "undefined";
-	}
-
-	const normalized = tryReadSerializedValue(serializedValue);
-	if (normalized === undefined) {
-		return false;
-	}
-
-	const nextValue = deserializeConstant(normalized, definition.defaultValue);
-	return (
-		inferKind(nextValue) === definition.kind &&
-		serializedEquals(serializeConstant(nextValue), normalized)
-	);
-}
-
 export function applyReplicationUpdate<T extends object>(
 	constant: ConstantStore<T>,
 	payload: ConstantReplicationUpdate,
 ): boolean {
-	if (payload.scope !== constant.getScope()) {
+	const admission = admitReplicationUpdate(constant, payload);
+	if (!admission.allowed) {
 		return false;
 	}
 
-	if (payload.sourcePath !== constant.getSourcePath()) {
-		return false;
-	}
-
-	if (payload.persistPath !== constant.getPersistPath()) {
-		return false;
-	}
-
-	const definition = constant.getDefinitions().get(payload.name);
-	if (!definition || !canApplySerializedValue(definition, payload.serializedValue)) {
-		return false;
-	}
-
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
-	const nextValue = deserializeConstant(
-		payload.serializedValue,
-		definition.defaultValue,
-	) as SupportedPrimitive & T[keyof T & string];
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of T
-	constant.updateValue(payload.name as keyof T & string, nextValue);
+	admission.commit();
 	return true;
 }
 
@@ -398,40 +343,22 @@ export function createConstantReplicationServer<T extends object>(
 			return;
 		}
 
-		if (payload.scope !== constant.getScope()) {
-			return;
-		}
-
-		if (payload.sourcePath !== constant.getSourcePath()) {
-			return;
-		}
-
-		if (payload.persistPath !== constant.getPersistPath()) {
-			return;
-		}
-
-		if (
+		const admission = admitReplicationUpdate(constant, payload, (target) =>
 			options.canEdit
-				? !options.canEdit(player, payload, constant)
-				: !getAutomaticCanEdit(player, payload, constant)
-		) {
+				? options.canEdit(player, payload, target)
+				: getAutomaticCanEdit(player, payload, target),
+		);
+		if (!admission.allowed) {
 			return;
 		}
 
-		if (!applyReplicationUpdate(constant, payload)) {
-			return;
-		}
-
-		const approvedDefinition = constant.getDefinitions().get(payload.name);
-		if (!approvedDefinition) {
-			return;
-		}
+		admission.commit();
 
 		const approvedPayload = createConstantUpdatePayload(
 			constant.getScope(),
 			payload.name,
-			approvedDefinition.currentValue,
-			approvedDefinition.defaultValue,
+			admission.definition.currentValue,
+			admission.definition.defaultValue,
 			constant.getSourcePath(),
 			constant.getPersistPath(),
 		);
@@ -496,15 +423,8 @@ export function createConstantReplicationClient<T extends object>(
 			return;
 		}
 
-		if (request.scope !== constant.getScope()) {
-			return;
-		}
-
-		if (request.sourcePath !== constant.getSourcePath()) {
-			return;
-		}
-
-		if (request.persistPath !== constant.getPersistPath()) {
+		const admission = admitReplicationUpdate(constant, request);
+		if (!admission.allowed) {
 			return;
 		}
 
@@ -516,15 +436,14 @@ export function createConstantReplicationClient<T extends object>(
 			return;
 		}
 
-		if (
-			payload.scope === constant.getScope() &&
-			payload.persistPath === constant.getPersistPath() &&
-			payload.sourcePath === constant.getSourcePath()
-		) {
+		const admission = admitReplicationUpdate(constant, payload);
+		if (admission.identityMatches) {
 			bootstrapSynchronized = true;
 		}
 
-		applyReplicationUpdate(constant, payload);
+		if (admission.allowed) {
+			admission.commit();
+		}
 	});
 
 	task.spawn(() => {
