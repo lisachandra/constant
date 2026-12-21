@@ -24,7 +24,7 @@ export class ConstantStore<T extends object = object> {
 		private readonly scope: ConstantScope,
 		private readonly persisted: PersistedConstantGroup,
 		private readonly persistPath: string,
-		private sourcePath: string,
+		private readonly sourcePath: string,
 	) {}
 
 	public add<K extends string, V extends SupportedPrimitive>(
@@ -68,10 +68,6 @@ export class ConstantStore<T extends object = object> {
 
 	public getSourcePath(): string {
 		return this.sourcePath;
-	}
-
-	public setSourcePath(sourcePath: string): void {
-		this.sourcePath = sourcePath;
 	}
 
 	private notifyListeners(): void {
