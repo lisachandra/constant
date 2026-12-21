@@ -44,7 +44,15 @@ describe("end-to-end persistence", () => {
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ flushDelaySeconds: 0, transport: createBindableUpdateTransport(event) },
+			{
+				flushDelaySeconds: 0,
+				reader: {
+					read() {
+						return {};
+					},
+				},
+				transport: createBindableUpdateTransport(event),
+			},
 		);
 
 		event.Fire({
@@ -92,7 +100,15 @@ describe("end-to-end persistence", () => {
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ flushDelaySeconds: 0, transport: createBindableUpdateTransport(event) },
+			{
+				flushDelaySeconds: 0,
+				reader: {
+					read() {
+						return {};
+					},
+				},
+				transport: createBindableUpdateTransport(event),
+			},
 		);
 
 		event.Fire({
@@ -151,7 +167,15 @@ describe("end-to-end persistence", () => {
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ autoFlush: false, transport: createBindableUpdateTransport(event) },
+			{
+				autoFlush: false,
+				reader: {
+					read() {
+						return {};
+					},
+				},
+				transport: createBindableUpdateTransport(event),
+			},
 		);
 
 		event.Fire({

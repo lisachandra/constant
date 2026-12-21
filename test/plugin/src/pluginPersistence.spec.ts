@@ -323,11 +323,6 @@ describe("plugin persistence", () => {
 		expect(requests[2]!.body).toContain("WALK_SPEED");
 		expect(requests[2]!.body).toContain("24");
 
-		persistence.flushScope("client");
-
-		expect(requests.size()).toBe(4);
-		expect(requests[3]!.body).toContain("WALK_SPEED");
-
 		persistence.disconnect();
 	});
 
@@ -375,6 +370,16 @@ describe("plugin persistence", () => {
 		const customWrites = new Array<RecordedWrite>();
 		const custom = createConstantPluginPersistence(createWriter(customWrites), {
 			autoFlush: false,
+			reader: {
+				read() {
+					return {};
+				},
+			},
+			targets: [
+				{ path: "src/client/constants.json", scope: "client" },
+				{ path: "src/server/constants.json", scope: "server" },
+				{ path: "custom/client/constants.json", scope: "client" },
+			],
 		});
 		custom.receiveUpdate(
 			createUpdate(
@@ -406,6 +411,11 @@ describe("plugin persistence", () => {
 							_defaults: { EXISTING: 10 },
 							EXISTING: 10,
 						},
+					},
+				},
+				reader: {
+					read() {
+						return {};
 					},
 				},
 			},

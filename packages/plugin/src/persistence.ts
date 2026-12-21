@@ -40,11 +40,18 @@ export interface ConstantPersistenceReader {
 	read(path: string): undefined | PersistedConstantFile;
 }
 
+export interface ConstantPersistenceTarget {
+	readonly path: string;
+	readonly scope: ConstantScope;
+}
+
 export interface ConstantPluginPersistenceOptions {
 	autoFlush?: boolean;
 	flushDelaySeconds?: number;
 	initialSnapshots?: Partial<Record<ConstantScope, PersistedConstantFile>>;
-	reader?: ConstantPersistenceReader;
+	reader: ConstantPersistenceReader;
+	/** Closed writable target set; omitted means the two standard scope paths. */
+	targets?: ReadonlyArray<ConstantPersistenceTarget>;
 	transport?: ConstantUpdateTransport;
 	warn?: (message: string) => void;
 }
@@ -57,27 +64,102 @@ export interface ConstantPluginPersistence {
 	receiveUpdate(request: ConstantPluginUpdateRequest): PersistedConstantFile;
 }
 
+const MAX_PERSIST_PATH_LENGTH = 512;
+const RESERVED_PERSISTED_KEY = "_defaults";
+
+export function getConstantsFilePath(scope: ConstantScope): string {
+	return scope === "client" ? "src/client/constants.json" : "src/server/constants.json";
+}
+
+const DEFAULT_TARGETS: ReadonlyArray<ConstantPersistenceTarget> = [
+	{ path: getConstantsFilePath("client"), scope: "client" },
+	{ path: getConstantsFilePath("server"), scope: "server" },
+];
+
 export function resolveConstantsFilePath(request: ConstantPluginUpdateRequest): string {
 	return request.persistPath ?? getConstantsFilePath(request.scope);
 }
 
-export function getConstantsFilePath(scope: ConstantScope): string {
-	return scope === "client" ? "src/client/constants.json" : "src/server/constants.json";
+function isConstantScope(value: unknown): value is ConstantScope {
+	return value === "client" || value === "server";
+}
+
+function isValidPersistPath(value: unknown): value is string {
+	if (!typeIs(value, "string") || value.size() === 0 || value.size() > MAX_PERSIST_PATH_LENGTH) {
+		return false;
+	}
+
+	const [length] = utf8.len(value);
+	return typeIs(length, "number");
+}
+
+function isReservedPersistedKey(key: string): boolean {
+	return key === RESERVED_PERSISTED_KEY;
+}
+
+function parseValidatedUpdate(
+	request: ConstantPluginUpdateRequest,
+): undefined | ConstantUpdatePayload {
+	const parsed = parseConstantUpdatePayload(request);
+	if (parsed === undefined) {
+		return undefined;
+	}
+
+	if (isReservedPersistedKey(parsed.name) || isReservedPersistedKey(parsed.sourcePath)) {
+		return undefined;
+	}
+
+	return parsed;
 }
 
 export function applyConstantUpdate(
 	current: PersistedConstantFile,
 	request: ConstantPluginUpdateRequest,
 ): PersistedConstantFile {
-	const currentGroup = current[request.sourcePath] ?? {};
+	const parsed = parseValidatedUpdate(request);
+	if (parsed === undefined) {
+		return current;
+	}
+
+	const currentGroup = current[parsed.sourcePath] ?? {};
 	const defaults = { ...(currentGroup._defaults ?? {}) };
 	const nextGroup: PersistedConstantGroup = { ...currentGroup, _defaults: defaults };
-	nextGroup[request.name] = request.serializedValue;
-	defaults[request.name] = request.serializedDefault;
+	nextGroup[parsed.name] = parsed.serializedValue;
+	defaults[parsed.name] = parsed.serializedDefault;
 	return {
 		...current,
-		[request.sourcePath]: nextGroup,
+		[parsed.sourcePath]: nextGroup,
 	};
+}
+
+function normalizeTargets(
+	targets?: ReadonlyArray<ConstantPersistenceTarget>,
+): Array<ConstantPersistenceTarget> {
+	const source = targets ?? DEFAULT_TARGETS;
+	if (source.size() === 0) {
+		error("Constant persistence requires at least one declared target.");
+	}
+
+	const seenPaths = new Set<string>();
+	const normalized = new Array<ConstantPersistenceTarget>();
+	for (const target of source) {
+		if (!isConstantScope(target.scope)) {
+			error(`Invalid constant persistence target scope "${tostring(target.scope)}".`);
+		}
+
+		if (!isValidPersistPath(target.path)) {
+			error(`Invalid constant persistence target path "${tostring(target.path)}".`);
+		}
+
+		if (seenPaths.has(target.path)) {
+			error(`Duplicate constant persistence target path "${target.path}".`);
+		}
+
+		seenPaths.add(target.path);
+		normalized.push({ path: target.path, scope: target.scope });
+	}
+
+	return normalized;
 }
 
 interface ReceiveResult {
@@ -86,9 +168,13 @@ interface ReceiveResult {
 	readonly snapshot: PersistedConstantFile;
 }
 
+type ReadFileResult =
+	| { readonly message: string; readonly ok: false }
+	| { readonly file: PersistedConstantFile; readonly ok: true };
+
 export function createConstantPluginPersistence(
 	writer: ConstantPersistenceWriter,
-	options: ConstantPluginPersistenceOptions = {},
+	options: ConstantPluginPersistenceOptions,
 ): ConstantPluginPersistence {
 	const autoFlush = options.autoFlush ?? true;
 	const flushDelaySeconds = options.flushDelaySeconds ?? 0.25;
@@ -100,10 +186,22 @@ export function createConstantPluginPersistence(
 			warn(message);
 		});
 
+	const declaredTargets = normalizeTargets(options.targets);
+	const targetsByPath = new Map<string, ConstantPersistenceTarget>();
+	const pathsByScope = new Map<ConstantScope, Array<string>>();
+	for (const target of declaredTargets) {
+		targetsByPath.set(target.path, target);
+		const scopePaths = pathsByScope.get(target.scope);
+		if (scopePaths === undefined) {
+			pathsByScope.set(target.scope, [target.path]);
+		} else {
+			scopePaths.push(target.path);
+		}
+	}
+
 	const snapshots = new Map<string, PersistedConstantFile>();
 	const hydrated = new Set<string>();
 	const pending = new Map<string, Array<ConstantPluginUpdateRequest>>();
-	const paths = new Array<string>();
 	const versions = new Map<ConstantScope, number>();
 	let disconnected = false;
 
@@ -113,49 +211,105 @@ export function createConstantPluginPersistence(
 		});
 	};
 
-	const addPath = (path: string): void => {
-		if (!paths.includes(path)) {
-			paths.push(path);
+	const resolveScopePath = (scope: ConstantScope): string | undefined => {
+		const standardPath = getConstantsFilePath(scope);
+		const standardTarget = targetsByPath.get(standardPath);
+		if (standardTarget?.scope === scope) {
+			return standardTarget.path;
 		}
+
+		const scopePaths = pathsByScope.get(scope);
+		if (scopePaths?.size() !== 1) {
+			return undefined;
+		}
+
+		return scopePaths[0];
 	};
 
 	for (const scope of ["client", "server"] as const) {
-		const path = getConstantsFilePath(scope);
-		addPath(path);
 		const initial = options.initialSnapshots?.[scope];
 		if (initial !== undefined) {
-			snapshots.set(path, initial);
-			hydrated.add(path);
+			const path = resolveScopePath(scope);
+			if (path !== undefined) {
+				snapshots.set(path, initial);
+				hydrated.add(path);
+			}
 		}
 	}
+
+	const tryReadFile = (path: string): ReadFileResult => {
+		const [readOk, loaded] = pcall(() => reader.read(path));
+		if (!readOk) {
+			return { message: tostring(loaded), ok: false };
+		}
+
+		if (loaded === undefined) {
+			return { message: "file is unavailable", ok: false };
+		}
+
+		if (!typeIs(loaded, "table")) {
+			return { message: "read returned an invalid constant file", ok: false };
+		}
+
+		return { file: loaded, ok: true };
+	};
+
+	const resolveRequestPath = (request: ConstantUpdatePayload): string | undefined => {
+		if (request.persistPath !== undefined) {
+			const requestPath = request.persistPath;
+			const target = targetsByPath.get(requestPath);
+			if (target === undefined) {
+				emitWarning(
+					`Ignoring constant update request for undeclared persist path "${requestPath}".`,
+				);
+				return undefined;
+			}
+
+			if (target.scope !== request.scope) {
+				emitWarning(
+					`Ignoring constant update request for persist path "${requestPath}": declared scope "${target.scope}" does not match request scope "${request.scope}".`,
+				);
+				return undefined;
+			}
+
+			return target.path;
+		}
+
+		const scopePath = resolveScopePath(request.scope);
+		if (scopePath !== undefined) {
+			return scopePath;
+		}
+
+		const scopePaths = pathsByScope.get(request.scope);
+		if ((scopePaths?.size() ?? 0) === 0) {
+			emitWarning(
+				`Ignoring constant update request for scope "${request.scope}": no declared target path.`,
+			);
+			return undefined;
+		}
+
+		emitWarning(
+			`Ignoring constant update request for scope "${request.scope}": multiple declared targets and no standard path; specify persistPath.`,
+		);
+		return undefined;
+	};
 
 	const ensureHydrated = (path: string): boolean => {
 		if (hydrated.has(path)) {
 			return true;
 		}
 
-		if (reader === undefined) {
-			snapshots.set(path, {});
-			hydrated.add(path);
-			return true;
-		}
-
-		const [readOk, loaded] = pcall(() => reader.read(path));
-		if (!readOk) {
-			emitWarning(`Failed to read constants from ${path}: ${tostring(loaded)}`);
+		const read = tryReadFile(path);
+		if (!read.ok) {
 			return false;
 		}
 
-		if (loaded === undefined) {
-			return false;
-		}
-
-		snapshots.set(path, loaded);
+		snapshots.set(path, read.file);
 		hydrated.add(path);
 		return true;
 	};
 
-	const buildCandidate = (path: string): undefined | PersistedConstantFile => {
+	const buildPreview = (path: string): undefined | PersistedConstantFile => {
 		if (!ensureHydrated(path)) {
 			return undefined;
 		}
@@ -182,32 +336,62 @@ export function createConstantPluginPersistence(
 		}
 	};
 
-	const flushPath = (path: string): void => {
-		if (disconnected) {
-			return;
+	const writeDeclaredTarget = (
+		path: string,
+		contents: PersistedConstantFile,
+	): ConstantPersistenceWriteResult => {
+		if (!targetsByPath.has(path)) {
+			return { message: `undeclared target path "${path}"`, ok: false };
 		}
 
-		const candidate = buildCandidate(path);
-		if (candidate === undefined) {
-			return;
-		}
-
-		const [writeOk, result] = pcall(() => writer.write(path, candidate));
+		const [writeOk, result] = pcall(() => writer.write(path, contents));
 		if (!writeOk) {
-			emitWarning(`Failed to write constants to ${path}: ${tostring(result)}`);
-			return;
+			return { message: tostring(result), ok: false };
 		}
 
 		if (typeIs(result, "table")) {
 			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- writer result is the declared write-result union
 			const writeResult = result;
 			if (!writeResult.ok) {
-				emitWarning(`Failed to write constants to ${path}: ${writeResult.message}`);
-				return;
+				return { message: writeResult.message, ok: false };
 			}
 		}
 
+		return { ok: true };
+	};
+
+	const flushPath = (path: string): void => {
+		if (disconnected) {
+			return;
+		}
+
+		if (!targetsByPath.has(path)) {
+			emitWarning(`Refusing to write undeclared constant persistence target "${path}".`);
+			return;
+		}
+
+		const read = tryReadFile(path);
+		if (!read.ok) {
+			emitWarning(`Failed to read constants from ${path}: ${read.message}`);
+			return;
+		}
+
+		let candidate = read.file;
+		const queued = pending.get(path);
+		if (queued !== undefined) {
+			for (const request of queued) {
+				candidate = applyConstantUpdate(candidate, request);
+			}
+		}
+
+		const write = writeDeclaredTarget(path, candidate);
+		if (!write.ok) {
+			emitWarning(`Failed to write constants to ${path}: ${write.message}`);
+			return;
+		}
+
 		snapshots.set(path, candidate);
+		hydrated.add(path);
 		pending.delete(path);
 	};
 
@@ -239,17 +423,42 @@ export function createConstantPluginPersistence(
 			return { accepted: false, snapshot: {} };
 		}
 
-		const path = resolveConstantsFilePath(parsed);
-		addPath(path);
+		if (isReservedPersistedKey(parsed.name)) {
+			emitWarning(
+				`Ignoring constant update request with reserved constant name "${parsed.name}".`,
+			);
+			return { accepted: false, snapshot: {} };
+		}
+
+		if (isReservedPersistedKey(parsed.sourcePath)) {
+			emitWarning(
+				`Ignoring constant update request with reserved source path "${parsed.sourcePath}".`,
+			);
+			return { accepted: false, snapshot: {} };
+		}
+
+		const path = resolveRequestPath(parsed);
+		if (path === undefined) {
+			return { accepted: false, snapshot: {} };
+		}
+
+		const normalized: ConstantUpdatePayload = {
+			name: parsed.name,
+			persistPath: parsed.persistPath,
+			scope: parsed.scope,
+			serializedDefault: parsed.serializedDefault,
+			serializedValue: parsed.serializedValue,
+			sourcePath: parsed.sourcePath,
+		};
 		const queued = pending.get(path);
 		if (queued === undefined) {
-			pending.set(path, [parsed]);
+			pending.set(path, [normalized]);
 		} else {
-			queued.push(parsed);
+			queued.push(normalized);
 		}
 
 		const snapshot = hydrated.has(path)
-			? (buildCandidate(path) ?? snapshots.get(path) ?? {})
+			? (buildPreview(path) ?? snapshots.get(path) ?? {})
 			: (snapshots.get(path) ?? {});
 		return { accepted: true, scope: parsed.scope, snapshot };
 	};
@@ -272,9 +481,14 @@ export function createConstantPluginPersistence(
 			return;
 		}
 
-		const path = getConstantsFilePath(scope);
-		addPath(path);
-		flushPath(path);
+		const scopePaths = pathsByScope.get(scope);
+		if (scopePaths === undefined) {
+			return;
+		}
+
+		for (const path of scopePaths) {
+			flushPath(path);
+		}
 	}
 
 	return {
@@ -293,16 +507,20 @@ export function createConstantPluginPersistence(
 				return;
 			}
 
-			for (const path of [...paths]) {
-				flushPath(path);
+			for (const target of declaredTargets) {
+				flushPath(target.path);
 			}
 		},
 		flushScope(scope) {
 			flushScopeInternal(scope);
 		},
 		getSnapshot(scope: ConstantScope): PersistedConstantFile {
-			const path = getConstantsFilePath(scope);
-			return buildCandidate(path) ?? {};
+			const path = resolveScopePath(scope);
+			if (path === undefined) {
+				return {};
+			}
+
+			return buildPreview(path) ?? snapshots.get(path) ?? {};
 		},
 		receiveUpdate(request: ConstantPluginUpdateRequest): PersistedConstantFile {
 			const [applyOk, result] = pcall(() => receiveUpdateInternal(request));

@@ -287,11 +287,16 @@ available over those adapters.
 The plugin package provides these layers:
 
 - `@lisachandra/constant-protocol` bindable transport — receive validated runtime payloads
-- `persistence.ts` — own snapshots, debounce scheduling, scope flushing, disk hydration and localized write diagnostics
+- `persistence.ts` — own snapshots, the closed writable target set, fresh disk re-reads before flush, debounce scheduling, scope flushing and localized read/write diagnostics
 - `studioUi.ts` — Studio widget and toolbar construction behind a UI seam
 - `controller.ts` — headless plugin lifecycle, status formatting, reconnect, play-mode flush refusal and teardown
 - `writer.ts` / `reader.ts` — encode JSON and send or read through `io-serve`
 - `bootstrap.ts` — create the HTTP writer/reader and start persistence with a `{ persistence, stop }` handle
+
+Persistence requires a reader so every flush can re-read the current file before merging pending
+updates and preserving unobserved groups. Only declared targets are writable: pass `targets` to
+replace the standard `src/client/constants.json` and `src/server/constants.json` set with explicit
+path/scope pairs.
 
 Bootstrap example:
 

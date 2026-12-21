@@ -19,6 +19,7 @@ export {
 export {
 	applyConstantUpdate,
 	type ConstantPersistenceReader,
+	type ConstantPersistenceTarget,
 	type ConstantPersistenceWriter,
 	type ConstantPersistenceWriteResult,
 	type ConstantPluginPersistence,
