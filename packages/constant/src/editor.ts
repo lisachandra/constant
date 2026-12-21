@@ -1,13 +1,19 @@
 import Iris = require("@rbxts/iris");
 import { RunService, UserInputService } from "@rbxts/services";
 
-import { createConstantEditorOrchestrator } from "./editorOrchestrator";
-import type { ReplicatedClientMirrorPort, RegisteredEditorView } from "./editorOrchestrator";
+import {
+	createConstantEditorOrchestrator,
+	createEditorScopeRenderPlan,
+} from "./editorOrchestrator";
+import type {
+	EditorGroupRenderPlan,
+	ReplicatedClientMirrorPort,
+	RegisteredEditorView,
+} from "./editorOrchestrator";
 import type { ValueWidgetRenderer } from "./editorValueWidgets";
 import { createStoreFromRegistration } from "./registration";
 import { createConstantReplicationClient } from "./replication";
-import { getEditorSourceLabel, normalizeSearchQuery, rankEditorGroups } from "./search";
-import type { EditorSearchResult } from "./search";
+import { normalizeSearchQuery } from "./search";
 import { formatValue } from "./serialize";
 import type { ConstantStore } from "./store";
 import {
@@ -19,6 +25,7 @@ import type {
 	ConstantDefinition,
 	ConstantEditorOptions,
 	ConstantPersistMode,
+	ConstantScope,
 } from "./types";
 
 let irisInitialized = false;
@@ -202,11 +209,11 @@ function ensureSharedEditorMounted(): void {
 		});
 		const searchQuery = normalizeSearchQuery(searchInput.state.text.value);
 		if (serverEditors.size() > 0) {
-			renderEditorScope("server", serverEditors, searchQuery);
+			renderEditorScope("server", "server", searchQuery);
 		}
 
 		if (clientEditors.size() > 0) {
-			renderEditorScope("client", clientEditors, searchQuery);
+			renderEditorScope("client", "client", searchQuery);
 		}
 
 		Iris.End();
@@ -226,57 +233,52 @@ function teardownSharedEditorIfEmpty(): void {
 
 function renderEditorScope(
 	scopeLabel: string,
-	editors: ReadonlyArray<RegisteredEditorView>,
+	scope: ConstantScope,
 	searchQuery: string,
 ): void {
-	Iris.Tree([scopeLabel]);
-	const groups = rankEditorGroups(editors, searchQuery);
-	if (searchQuery !== "" && groups.size() === 0) {
-		Iris.Text([`No ${scopeLabel} constants/scripts match "${searchQuery}"`]);
-	}
+	const scopeTree = Iris.Tree([scopeLabel]);
+	if (scopeTree.state.isUncollapsed.value) {
+		const scopePlan = createEditorScopeRenderPlan(sharedOrchestrator, scope, searchQuery);
+		if (searchQuery !== "" && scopePlan.groups.size() === 0) {
+			Iris.Text([`No ${scopeLabel} constants/scripts match "${searchQuery}"`]);
+		}
 
-	for (const group of groups) {
-		renderEditorGroup(group);
+		for (const group of scopePlan.groups) {
+			renderEditorGroup(group);
+		}
 	}
 
 	Iris.End();
 }
 
-function renderEditorGroup(group: EditorSearchResult<RegisteredEditorView>): void {
+function renderEditorGroup(group: EditorGroupRenderPlan): void {
 	const { editor } = group;
 
 	Iris.PushId(editor.id);
 	Iris.Separator();
-	Iris.Tree([getEditorSourceLabel(editor.path)]);
+	const groupTree = Iris.Tree([group.sourceLabel]);
+	if (groupTree.state.isUncollapsed.value) {
+		const persistMode = group.persistMode;
+		Iris.Text([`Persist mode: ${persistMode}`]);
 
-	const persistMode = editor.options.persistMode ?? "manual";
-	Iris.Text([`Persist mode: ${persistMode}`]);
-
-	if (
-		persistMode === "manual" &&
-		editor.dirtyNames.size() > 0 &&
-		Iris.Button(["Save All Preview Changes"]).clicked()
-	) {
-		sharedOrchestrator.saveAll(editor.id);
-	}
-
-	const driftedDefinitions = new Array<[string, ConstantDefinition]>();
-	for (const [name, definition] of editor.store.getDefinitions()) {
-		if (!definition.defaultDrifted) {
-			continue;
+		if (
+			persistMode === "manual" &&
+			group.dirtyNames.size() > 0 &&
+			Iris.Button(["Save All Preview Changes"]).clicked()
+		) {
+			sharedOrchestrator.saveAll(editor.id);
 		}
 
-		driftedDefinitions.push([name, definition]);
-	}
+		if (
+			group.driftedNames.size() > 0 &&
+			Iris.Button(["Reapply All Drifted Defaults"]).clicked()
+		) {
+			sharedOrchestrator.reapplyDriftedDefaults(editor.id);
+		}
 
-	if (driftedDefinitions.size() > 0 && Iris.Button(["Reapply All Drifted Defaults"]).clicked()) {
-		sharedOrchestrator.reapplyDriftedDefaults(editor.id);
-	}
-
-	const renderableDefinitions = group.definitions;
-
-	for (const [name, definition] of renderableDefinitions) {
-		renderEditorDefinition(editor, name, definition, persistMode);
+		for (const [name, definition] of group.definitions) {
+			renderEditorDefinition(editor, name, definition, persistMode);
+		}
 	}
 
 	Iris.End();

@@ -7,11 +7,15 @@ import {
 } from "./editorValueWidgets";
 import type { ValueWidgetCache, ValueWidgetRenderer } from "./editorValueWidgets";
 import { createEditorId } from "./registration";
+import { getEditorSourceLabel, rankEditorGroups } from "./search";
+import type { EditorSearchResult } from "./search";
 import type { ConstantStore } from "./store";
 import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type {
 	ConstantDefinition,
 	ConstantEditorOptions,
+	ConstantPersistMode,
+	ConstantScope,
 	SupportedPrimitive,
 } from "./types";
 
@@ -21,6 +25,34 @@ export interface RegisteredEditorView {
 	readonly options: ConstantEditorOptions;
 	readonly path: string;
 	readonly store: ConstantStore;
+}
+
+export interface EditorRenderExpansion {
+	readonly expandedGroups: ReadonlySet<string>;
+	readonly expandedScopes: ReadonlySet<ConstantScope>;
+}
+
+export interface EditorGroupRenderPlan {
+	readonly definitions: ReadonlyArray<[string, ConstantDefinition]>;
+	readonly dirtyNames: ReadonlySet<string>;
+	readonly driftedNames: ReadonlyArray<string>;
+	readonly editor: RegisteredEditorView;
+	readonly persistMode: ConstantPersistMode;
+	readonly sourceLabel: string;
+}
+
+export interface EditorScopeRenderPlan {
+	readonly groups: ReadonlyArray<EditorGroupRenderPlan>;
+	readonly scope: ConstantScope;
+}
+
+export interface EditorRenderPlan {
+	readonly scopes: ReadonlyArray<EditorScopeRenderPlan>;
+}
+
+export interface EditorRenderPlanOptions {
+	readonly expansion: EditorRenderExpansion;
+	readonly searchQuery: string;
 }
 
 export interface ReplicatedClientMirror {
@@ -166,6 +198,98 @@ function finalizeValue(record: EditorRecord, name: string): void {
 	}
 
 	syncEditorWidget(record, name, definition);
+}
+
+function getDriftedNames(editor: RegisteredEditorView): Array<string> {
+	const driftedNames = new Array<string>();
+	const definitions = editor.store.getDefinitions();
+	for (const name of editor.store.getDefinitionNames()) {
+		const definition = definitions.get(name);
+		if (definition?.defaultDrifted === true) {
+			driftedNames.push(name);
+		}
+	}
+
+	return driftedNames;
+}
+
+export function createEditorGroupRenderPlan(
+	group: EditorSearchResult<RegisteredEditorView>,
+	expanded: boolean,
+): EditorGroupRenderPlan {
+	const { editor } = group;
+	return {
+		definitions: expanded ? group.definitions : [],
+		dirtyNames: editor.dirtyNames,
+		driftedNames: getDriftedNames(editor),
+		editor,
+		persistMode: editor.options.persistMode ?? "manual",
+		sourceLabel: getEditorSourceLabel(editor.path),
+	};
+}
+
+function getScopeEditors(
+	orchestrator: ConstantEditorOrchestrator,
+	scope: ConstantScope,
+): Array<RegisteredEditorView> {
+	const editors = new Array<RegisteredEditorView>();
+	for (const editor of orchestrator.getEditors()) {
+		if (editor.store.getScope() === scope) {
+			editors.push(editor);
+		}
+	}
+
+	return editors;
+}
+
+export function createEditorScopeRenderPlan(
+	orchestrator: ConstantEditorOrchestrator,
+	scope: ConstantScope,
+	searchQuery: string,
+): EditorScopeRenderPlan {
+	const groups = rankEditorGroups(getScopeEditors(orchestrator, scope), searchQuery);
+	const groupPlans = new Array<EditorGroupRenderPlan>();
+	for (const group of groups) {
+		groupPlans.push(createEditorGroupRenderPlan(group, true));
+	}
+
+	return {
+		groups: groupPlans,
+		scope,
+	};
+}
+
+export function createEditorRenderPlan(
+	orchestrator: ConstantEditorOrchestrator,
+	options: EditorRenderPlanOptions,
+): EditorRenderPlan {
+	const scopes = new Array<EditorScopeRenderPlan>();
+	for (const scope of ["server", "client"] as ReadonlyArray<ConstantScope>) {
+		const scopeEditors = getScopeEditors(orchestrator, scope);
+		if (scopeEditors.size() === 0) {
+			continue;
+		}
+
+		if (!options.expansion.expandedScopes.has(scope)) {
+			scopes.push({ groups: [], scope });
+			continue;
+		}
+
+		const groups = rankEditorGroups(scopeEditors, options.searchQuery);
+		const groupPlans = new Array<EditorGroupRenderPlan>();
+		for (const group of groups) {
+			groupPlans.push(
+				createEditorGroupRenderPlan(
+					group,
+					options.expansion.expandedGroups.has(group.editor.id),
+				),
+			);
+		}
+
+		scopes.push({ groups: groupPlans, scope });
+	}
+
+	return { scopes };
 }
 
 export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {

@@ -30,8 +30,16 @@ export {
 
 export {
 	createConstantEditorOrchestrator,
+	createEditorGroupRenderPlan,
+	createEditorRenderPlan,
+	createEditorScopeRenderPlan,
 	type ConstantEditorOrchestrator,
+	type EditorGroupRenderPlan,
 	type EditorRegistration,
+	type EditorRenderExpansion,
+	type EditorRenderPlan,
+	type EditorRenderPlanOptions,
+	type EditorScopeRenderPlan,
 	type RegisteredEditorView,
 	type ReplicatedClientMirror,
 	type ReplicatedClientMirrorPort,
