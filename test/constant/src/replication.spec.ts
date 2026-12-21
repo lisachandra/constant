@@ -61,7 +61,6 @@ const protocolModule = getModuleByTree(game.GetService("ReplicatedStorage"), [
 	"node_modules",
 	"@lisachandra",
 	"constant-protocol",
-	"out",
 ]);
 let constantRemote = new MockRemoteEvent();
 let editorRemote = new MockRemoteEvent();
