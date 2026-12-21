@@ -1,6 +1,10 @@
 import type { ConstantScope, PersistedConstantFile } from "./persistence";
 import { createConstantPluginPersistenceService } from "./service";
-import type { ConstantPersistenceWriter, ConstantPluginPersistenceService } from "./service";
+import type {
+	ConstantPersistenceReader,
+	ConstantPersistenceWriter,
+	ConstantPluginPersistenceService,
+} from "./service";
 import { connectPluginTransport } from "./transport";
 
 export interface ConstantPluginCoordinator {
@@ -14,13 +18,18 @@ export interface ConstantPluginCoordinatorOptions {
 	event?: BindableEvent;
 	flushDelaySeconds?: number;
 	initialSnapshots?: Partial<Record<ConstantScope, PersistedConstantFile>>;
+	reader?: ConstantPersistenceReader;
 }
 
 export function createConstantPluginCoordinator(
 	writer: ConstantPersistenceWriter,
 	options: ConstantPluginCoordinatorOptions = {},
 ): ConstantPluginCoordinator {
-	const service = createConstantPluginPersistenceService(writer, options.initialSnapshots);
+	const service = createConstantPluginPersistenceService(
+		writer,
+		options.initialSnapshots,
+		options.reader,
+	);
 	const flushDelaySeconds = options.flushDelaySeconds ?? 0.25;
 	const autoFlush = options.autoFlush ?? true;
 	const versions = new Map<ConstantScope, number>();

@@ -4,6 +4,7 @@ import {
 	buildIoServeWriteUrl,
 	connectPluginTransport,
 	CONSTANT_TRANSPORT_EVENT_NAME,
+	createIoServeReader,
 	createIoServeWriter,
 	createPluginBridge,
 	encodePersistedConstantFile,
@@ -190,6 +191,38 @@ describe("writer", () => {
 		expect(json).toContain("FOO");
 		expect(json).toContain("_defaults");
 		expect(json).toContain("src/test.ts");
+	});
+});
+
+describe("reader", () => {
+	it("should parse persisted JSON returned by io-serve", () => {
+		expect.hasAssertions();
+
+		const reads = new Array<string>();
+		const reader = createIoServeReader((request) => {
+			reads.push(request.path);
+			return '{"src/client/main.ts":{"SPEED":24}}';
+		});
+		const file = reader.read("src/client/constants.json");
+
+		expect(reads[0]).toBe("src/client/constants.json");
+
+		const group = file?.["src/client/main.ts"];
+
+		expect(
+			group !== undefined
+				? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- nested persisted group is untyped at this boundary
+					(group as Record<string, unknown>).SPEED
+				: undefined,
+		).toBe(24);
+	});
+
+	it("should reject malformed persisted JSON", () => {
+		expect.hasAssertions();
+
+		const reader = createIoServeReader(() => "not json");
+
+		expect(reader.read("src/client/constants.json")).toBeUndefined();
 	});
 });
 

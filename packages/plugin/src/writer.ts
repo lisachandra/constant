@@ -12,10 +12,14 @@ export function encodePersistedConstantFile(contents: PersistedConstantFile): st
 	return HttpService.JSONEncode(contents);
 }
 
-export function buildIoServeWriteUrl(baseUrl: string, path: string): string {
+export function buildIoServeUrl(baseUrl: string, path: string): string {
 	const normalizedBaseUrl = baseUrl.gsub("/+$", "")[0];
 	const normalizedPath = path.gsub("^/+", "")[0];
 	return `${normalizedBaseUrl}/${normalizedPath}`;
+}
+
+export function buildIoServeWriteUrl(baseUrl: string, path: string): string {
+	return buildIoServeUrl(baseUrl, path);
 }
 
 export function createIoServeWriter(

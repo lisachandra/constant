@@ -13,6 +13,13 @@ export {
 } from "./coordinator";
 export { applyConstantUpdate, getConstantsFilePath, resolveConstantsFilePath } from "./persistence";
 export {
+	type ConstantIoServeReader,
+	type ConstantIoServeReadRequest,
+	createHttpIoServeReader,
+	createIoServeReader,
+} from "./reader";
+export {
+	type ConstantPersistenceReader,
 	type ConstantPersistenceWriter,
 	type ConstantPluginPersistenceService,
 	createConstantPluginPersistenceService,
@@ -23,6 +30,7 @@ export {
 	getPluginTransportEvent as getOrCreatePluginTransportEvent,
 } from "./transport";
 export {
+	buildIoServeUrl,
 	buildIoServeWriteUrl,
 	type ConstantIoServeWriteRequest,
 	createHttpIoServeWriter,
