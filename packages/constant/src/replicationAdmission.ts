@@ -117,13 +117,12 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 			return { allowed: false, identityMatches: false };
 		}
 
-		if (input.player !== undefined) {
-			if (
-				input.policy.canEdit === undefined ||
-				!input.policy.canEdit(input.player, request, target)
-			) {
-				return { allowed: false, identityMatches: true };
-			}
+		if (
+			input.player !== undefined &&
+			(input.policy.canEdit === undefined ||
+				!input.policy.canEdit(input.player, request, target))
+		) {
+			return { allowed: false, identityMatches: true };
 		}
 
 		const store = getConstantStore(target);
