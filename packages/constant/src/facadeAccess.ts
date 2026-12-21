@@ -1,7 +1,7 @@
 import type { Constant } from "./facade";
 import type { ConstantStore } from "./store";
 
-const stores = new Map<object, ConstantStore>();
+const stores = new WeakMap<object, ConstantStore>();
 let createFacadeFromStore: undefined | ((store: ConstantStore) => Constant);
 
 export function registerConstantStore(constant: object, store: ConstantStore): void {

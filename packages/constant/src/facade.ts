@@ -354,7 +354,7 @@ export class Constant<T extends object = object> {
 	}
 
 	public getDefinitionNames(): ReadonlyArray<string> {
-		return this.store.getDefinitionNames();
+		return [...this.store.getDefinitionNames()];
 	}
 
 	public getDefinitionSetRevision(): number {

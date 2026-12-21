@@ -214,6 +214,17 @@ describe("constant", () => {
 		expect(table.isfrozen(constants.build())).toBe(true);
 	});
 
+	it("should return a fresh definition name list that cannot mutate the store", () => {
+		expect.hasAssertions();
+
+		const constants = createClientGroup("game.Names").add("WALK_SPEED", 16);
+		const names = constants.getDefinitionNames();
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verify callers cannot mutate internal names
+		(names as Array<string>).push("INTRUDER");
+
+		expect(constants.getDefinitionNames()).toEqual(["WALK_SPEED"]);
+	});
+
 	it("should snapshot includes current values and defaults", () => {
 		expect.hasAssertions();
 
