@@ -18,6 +18,7 @@ export class ConstantStore<T extends object = object> {
 	private readonly definitionNames = new Array<string>();
 	private readonly definitions = new Map<string, ConstantDefinition>();
 	private readonly listeners = new Set<() => void>();
+	private readonly revisions = new Map<string, number>();
 	private readonly liveOverrides = new Map<string, SupportedPrimitive>();
 	private readonly values: Record<string, SupportedPrimitive> = {};
 
@@ -39,6 +40,7 @@ export class ConstantStore<T extends object = object> {
 		const definition = this.createDefinition(name, defaultValue);
 		this.definitions.set(name, definition);
 		this.definitionNames.push(name);
+		this.revisions.set(name, 0);
 		this.values[name] = definition.currentValue;
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- builder adds K to T at the type level only
 		return this as unknown as ConstantStore<AddConstant<T, K, V>>;
@@ -76,6 +78,10 @@ export class ConstantStore<T extends object = object> {
 		return this.sourcePath;
 	}
 
+	public getRevision(name: string): number {
+		return this.revisions.get(name) ?? 0;
+	}
+
 	public setSourcePath(sourcePath: string): void {
 		this.sourcePath = sourcePath;
 	}
@@ -99,6 +105,7 @@ export class ConstantStore<T extends object = object> {
 		definition.hasLiveOverride = true;
 		this.values[name] = value;
 		this.liveOverrides.set(name, value);
+		this.revisions.set(name, this.getRevision(name) + 1);
 		this.notifyListeners();
 	}
 
@@ -113,6 +120,7 @@ export class ConstantStore<T extends object = object> {
 		definition.hasLiveOverride = false;
 		this.values[name] = nextValue;
 		this.liveOverrides.delete(name);
+		this.revisions.set(name, this.getRevision(name) + 1);
 		this.notifyListeners();
 	}
 
@@ -126,6 +134,7 @@ export class ConstantStore<T extends object = object> {
 		definition.hasLiveOverride = true;
 		this.values[name] = definition.defaultValue;
 		this.liveOverrides.set(name, definition.defaultValue);
+		this.revisions.set(name, this.getRevision(name) + 1);
 		this.notifyListeners();
 	}
 
@@ -140,6 +149,7 @@ export class ConstantStore<T extends object = object> {
 			definition.hasLiveOverride = true;
 			this.values[name] = definition.defaultValue;
 			this.liveOverrides.set(name, definition.defaultValue);
+			this.revisions.set(name, this.getRevision(name) + 1);
 			reapplied.push(name);
 		}
 

@@ -1,10 +1,5 @@
-import { formatValue, serializeConstant, serializedEquals } from "./serialize";
-import type {
-	ConstantDefinition,
-	PrimitiveKind,
-	SerializedConstant,
-	SupportedPrimitive,
-} from "./types";
+import { formatValue } from "./serialize";
+import type { ConstantDefinition, PrimitiveKind, SupportedPrimitive } from "./types";
 
 export interface NumberWidgetOptions {
 	numberMax: number;
@@ -69,7 +64,7 @@ interface ValueWidgetValues {
 
 interface ValueWidgetCacheEntry {
 	generation: number;
-	serializedValue: SerializedConstant;
+	revision: number;
 	values: ValueWidgetValues;
 }
 
@@ -177,28 +172,18 @@ function normalizeValueWidget(definition: ConstantDefinition): ValueWidgetValues
 export function syncValueWidget(
 	key: string,
 	definition: ConstantDefinition,
+	revision: number,
 	cache: ValueWidgetCache,
 ): boolean {
-	const currentSerialized = serializeConstant(definition.currentValue);
 	const existing = cache.entries.get(key);
-	if (existing !== undefined) {
-		const lastSerialized = existing.serializedValue;
-		if (lastSerialized === undefined) {
-			if (currentSerialized === undefined) {
-				return false;
-			}
-		} else if (
-			currentSerialized !== undefined &&
-			serializedEquals(lastSerialized, currentSerialized)
-		) {
-			return false;
-		}
+	if (existing !== undefined && existing.revision === revision) {
+		return false;
 	}
 
 	cache.nextGeneration += 1;
 	cache.entries.set(key, {
 		generation: cache.nextGeneration,
-		serializedValue: currentSerialized,
+		revision,
 		values: normalizeValueWidget(definition),
 	});
 	return true;
@@ -207,12 +192,13 @@ export function syncValueWidget(
 export function renderValueWidget(
 	key: string,
 	definition: ConstantDefinition,
+	revision: number,
 	cache: ValueWidgetCache,
 	numberOptions: NumberWidgetOptions,
 	renderer: ValueWidgetRenderer,
 	onValueChange: (value: SupportedPrimitive) => void,
 ): void {
-	syncValueWidget(key, definition, cache);
+	syncValueWidget(key, definition, revision, cache);
 	const entry = cache.entries.get(key);
 	if (entry === undefined) {
 		return;

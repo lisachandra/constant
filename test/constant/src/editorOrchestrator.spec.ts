@@ -78,6 +78,42 @@ function createSink(): {
 	};
 }
 
+interface CapturedValueObservation {
+	generation: number;
+	label: string;
+	value: boolean | number;
+}
+
+function createCapturingNumberRenderer(
+	observations: Array<CapturedValueObservation>,
+): ValueWidgetRenderer {
+	return {
+		checkbox(input) {
+			observations.push({
+				generation: input.generation,
+				label: input.label,
+				value: input.value,
+			});
+			return undefined;
+		},
+		dragNumber(input) {
+			observations.push({
+				generation: input.generation,
+				label: input.label,
+				value: input.value,
+			});
+			return undefined;
+		},
+		dragVector3() {
+			return undefined;
+		},
+		inputText() {
+			return undefined;
+		},
+		text() {},
+	};
+}
+
 describe("constant editor orchestrator", () => {
 	it("should auto-persist a widget commit after the store update", () => {
 		expect.hasAssertions();
@@ -281,4 +317,91 @@ describe("constant editor orchestrator", () => {
 		expect(unsubscribed).toBe(true);
 		orchestrator.dispose();
 	});
+	it("should resync a widget after resetValue", () => {
+		expect.hasAssertions();
+
+		const store = createStore();
+		const { onPersist, updates } = createSink();
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(store, {
+			onPersist,
+			persistMode: "manual",
+		});
+		const observations = new Array<CapturedValueObservation>();
+		const renderer = createCapturingNumberRenderer(observations);
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+		orchestrator.commitValue(registration.editorId, "WALK_SPEED", 24);
+		orchestrator.resetValue(registration.editorId, "WALK_SPEED");
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+
+		expect(observations.size()).toBe(2);
+		expect(requireFirst(observations).value).toBe(16);
+		expect(requireAt(observations, 1).value).toBe(16);
+		expect(requireAt(observations, 1).generation > requireFirst(observations).generation).toBe(true);
+		expect(updates.size()).toBe(0);
+		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+		orchestrator.dispose();
+	});
+
+	it("should resync a widget after reapplyDefault", () => {
+		expect.hasAssertions();
+
+		let store = new ConstantStore(
+			"client",
+			{ _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
+			"src/client/constants.json",
+			"game.Client",
+		);
+		store = store.add("WALK_SPEED", 20);
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
+		const observations = new Array<{ generation: number; label: string; value: number }>();
+		const renderer = createCapturingNumberRenderer(observations);
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+		orchestrator.reapplyDefault(registration.editorId, "WALK_SPEED");
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+
+		expect(observations.size()).toBe(2);
+		expect(requireFirst(observations).value).toBe(24);
+		expect(requireAt(observations, 1).value).toBe(20);
+		expect(requireAt(observations, 1).generation > requireFirst(observations).generation).toBe(true);
+		expect(readValue(store, "WALK_SPEED")).toBe(20);
+		orchestrator.dispose();
+	});
+
+	it("should resync widgets after reapplyDriftedDefaults", () => {
+		expect.hasAssertions();
+
+		let store = new ConstantStore(
+			"client",
+			{
+				_defaults: { DEBUG: false, WALK_SPEED: 16 },
+				DEBUG: false,
+				WALK_SPEED: 24,
+			},
+			"src/client/constants.json",
+			"game.Client",
+		);
+		store = store.add("WALK_SPEED", 20).add("DEBUG", false);
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
+		const observations = new Array<{ generation: number; label: string; value: number }>();
+		const renderer = createCapturingNumberRenderer(observations);
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+		orchestrator.renderValueWidget(registration.editorId, "DEBUG", renderer);
+		orchestrator.reapplyDriftedDefaults(registration.editorId);
+		orchestrator.renderValueWidget(registration.editorId, "WALK_SPEED", renderer);
+		orchestrator.renderValueWidget(registration.editorId, "DEBUG", renderer);
+
+		expect(observations.size()).toBe(4);
+		expect(requireFirst(observations).value).toBe(24);
+		expect(requireAt(observations, 1).value).toBe(false);
+		expect(requireAt(observations, 2).value).toBe(20);
+		expect(requireAt(observations, 2).generation > requireFirst(observations).generation).toBe(true);
+		const debugGeneration = requireAt(observations, 1).generation;
+		expect(requireAt(observations, 3).value).toBe(false);
+		expect(requireAt(observations, 3).generation).toBe(debugGeneration);
+		orchestrator.dispose();
+	});
+
 });

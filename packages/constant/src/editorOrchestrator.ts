@@ -148,7 +148,12 @@ function getPersistMode(record: EditorRecord): "auto" | "manual" {
 }
 
 function syncEditorWidget(record: EditorRecord, name: string, definition: ConstantDefinition): void {
-	syncValueWidget(`${record.id}:${name}`, definition, record.widgetCache);
+	syncValueWidget(
+		`${record.id}:${name}`,
+		definition,
+		record.store.getRevision(name),
+		record.widgetCache,
+	);
 }
 
 function finalizeValue(record: EditorRecord, name: string): void {
@@ -252,6 +257,7 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 		renderEditorValueWidget(
 			`${record.id}:${name}`,
 			definition,
+			record.store.getRevision(name),
 			record.widgetCache,
 			getNumberWidgetOptions(record.options),
 			renderer,

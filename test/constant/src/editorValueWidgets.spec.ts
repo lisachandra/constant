@@ -2,6 +2,7 @@ import {
 	ConstantStore,
 	createValueWidgetCache,
 	renderValueWidget,
+	syncValueWidget,
 } from "@lisachandra/constant";
 import type {
 	ConstantDefinition,
@@ -16,13 +17,17 @@ const DEFAULT_NUMBER_OPTIONS = {
 	numberStep: 0.5,
 };
 
-function requireFirst<T>(items: ReadonlyArray<T>): T {
-	const item = items[0];
+function requireAt<T>(items: ReadonlyArray<T>, index: number): T {
+	const item = items[index];
 	if (item === undefined) {
-		error("expected at least one item");
+		error(`expected item at ${index}`);
 	}
 
 	return item;
+}
+
+function requireFirst<T>(items: ReadonlyArray<T>): T {
+	return requireAt(items, 0);
 }
 
 function requireDefinition(store: ConstantStore, name: string): ConstantDefinition {
@@ -32,6 +37,19 @@ function requireDefinition(store: ConstantStore, name: string): ConstantDefiniti
 	}
 
 	return definition;
+}
+
+function updateStoreValue<T extends object>(
+	store: ConstantStore<T>,
+	name: string,
+	value: SupportedPrimitive,
+): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises store mutations by definition kind
+	store.updateValue(
+		name as keyof T & string,
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test value matches the added definition kind
+		value as SupportedPrimitive & T[keyof T & string],
+	);
 }
 
 function createStore(): ConstantStore {
@@ -83,6 +101,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:WALK_SPEED",
 			requireDefinition(numberStore, "WALK_SPEED"),
+			numberStore.getRevision("WALK_SPEED"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			numberRenderer,
@@ -120,6 +139,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:DEBUG",
 			requireDefinition(booleanStore, "DEBUG"),
+			booleanStore.getRevision("DEBUG"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			booleanRenderer,
@@ -148,6 +168,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:TITLE",
 			requireDefinition(stringStore, "TITLE"),
+			stringStore.getRevision("TITLE"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			stringRenderer,
@@ -179,6 +200,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:TINT",
 			requireDefinition(colorStore, "TINT"),
+			colorStore.getRevision("TINT"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			colorRenderer,
@@ -209,6 +231,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:SIZE",
 			requireDefinition(vectorStore, "SIZE"),
+			vectorStore.getRevision("SIZE"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			vectorRenderer,
@@ -242,6 +265,7 @@ describe("editor value widgets", () => {
 		renderValueWidget(
 			"editor:SPOT:key",
 			requireDefinition(cframeStore, "SPOT"),
+			cframeStore.getRevision("SPOT"),
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			cframeRenderer,
@@ -292,6 +316,7 @@ describe("editor value widgets", () => {
 			renderValueWidget(
 				`editor:${name}`,
 				requireDefinition(store, name),
+				store.getRevision(name),
 				createValueWidgetCache(),
 				DEFAULT_NUMBER_OPTIONS,
 				renderer,
@@ -302,4 +327,163 @@ describe("editor value widgets", () => {
 			expect(controlsCalled).toBe(false);
 		}
 	});
+	it("should skip widget synchronization when a definition revision is unchanged", () => {
+		expect.hasAssertions();
+
+		const store = createStore().add("WALK_SPEED", 16);
+		const definition = requireDefinition(store, "WALK_SPEED");
+		const cache = createValueWidgetCache();
+		const renderCache = createValueWidgetCache();
+		const revision = store.getRevision("WALK_SPEED");
+		expect(syncValueWidget("editor:WALK_SPEED", definition, revision, cache)).toBe(true);
+		expect(syncValueWidget("editor:WALK_SPEED", definition, revision, cache)).toBe(false);
+
+		const generations = new Array<number>();
+		const renderer: ValueWidgetRenderer = {
+			checkbox() {
+				return undefined;
+			},
+			dragNumber(input) {
+				generations.push(input.generation);
+				return undefined;
+			},
+			dragVector3() {
+				return undefined;
+			},
+			inputText() {
+				return undefined;
+			},
+			text() {},
+		};
+		renderValueWidget(
+			"editor:render",
+			definition,
+			revision,
+			renderCache,
+			DEFAULT_NUMBER_OPTIONS,
+			renderer,
+			() => {},
+		);
+		renderValueWidget(
+			"editor:render",
+			definition,
+			revision,
+			renderCache,
+			DEFAULT_NUMBER_OPTIONS,
+			renderer,
+			() => {},
+		);
+		expect(generations).toEqual([1, 1]);
+
+		updateStoreValue(store, "WALK_SPEED", 24);
+		const nextRevision = store.getRevision("WALK_SPEED");
+		expect(nextRevision > revision).toBe(true);
+		renderValueWidget(
+			"editor:render",
+			definition,
+			nextRevision,
+			cache,
+			DEFAULT_NUMBER_OPTIONS,
+			renderer,
+			() => {},
+		);
+		expect(generations).toEqual([1, 1, 2]);
+	});
+
+	it("should resync every supported value kind when a store value changes", () => {
+		expect.hasAssertions();
+
+		const cases: Array<[
+			string,
+			SupportedPrimitive,
+			SupportedPrimitive,
+			Array<string>,
+		]> = [
+			["NUMBER", 16, 24, ["number:24"]],
+			["STRING", "old", "new", ["string:new"]],
+			["BOOLEAN", false, true, ["boolean:true"]],
+			[
+				"COLOR",
+				Color3.fromRGB(255, 0, 0),
+				Color3.fromRGB(10, 20, 30),
+				[`vector:${tostring(new Vector3(10, 20, 30))}`],
+			],
+			[
+				"VECTOR",
+				new Vector3(1, 2, 3),
+				new Vector3(4, 5, 6),
+				[`vector:${tostring(new Vector3(4, 5, 6))}`],
+			],
+			[
+				"CFRAME",
+				new CFrame(1, 2, 3),
+				new CFrame(4, 5, 6),
+				[
+					`vector:${tostring(new Vector3(4, 5, 6))}`,
+					"vector:-180, 0, 0",
+				],
+			],
+			[
+				"MATERIAL",
+				Enum.Material.Plastic,
+				Enum.Material.Neon,
+				["text:MATERIAL: Enum.Material.Neon"],
+			],
+			["NOTHING", undefined, undefined, ["text:NOTHING: undefined"]],
+		];
+
+		for (const [name, initial, nextValue, expectedObservations] of cases) {
+			const store = createStore().add(name, initial);
+			const definition = requireDefinition(store, name);
+			const cache = createValueWidgetCache();
+			const key = `editor:${name}`;
+			const firstRevision = store.getRevision(name);
+			expect(syncValueWidget(key, definition, firstRevision, cache)).toBe(true);
+			expect(syncValueWidget(key, definition, firstRevision, cache)).toBe(false);
+
+			updateStoreValue(store, name, nextValue);
+			const nextRevision = store.getRevision(name);
+			expect(nextRevision > firstRevision).toBe(true);
+			expect(syncValueWidget(key, definition, nextRevision, cache)).toBe(true);
+
+			const observations = new Array<string>();
+			const renderer: ValueWidgetRenderer = {
+				checkbox(input) {
+					observations.push(`boolean:${tostring(input.value)}`);
+					return undefined;
+				},
+				dragNumber(input) {
+					observations.push(`number:${tostring(input.value)}`);
+					return undefined;
+				},
+				dragVector3(input) {
+					observations.push(`vector:${tostring(input.value)}`);
+					return undefined;
+				},
+				inputText(input) {
+					observations.push(`string:${input.value}`);
+					return undefined;
+				},
+				text(text) {
+					observations.push(`text:${text}`);
+				},
+			};
+			renderValueWidget(
+				key,
+				definition,
+				nextRevision,
+				cache,
+				DEFAULT_NUMBER_OPTIONS,
+				renderer,
+				() => {},
+			);
+			expect(observations.size()).toBe(expectedObservations.size());
+			for (let index = 0; index < expectedObservations.size(); index++) {
+				expect(`${name}:${requireAt(observations, index)}`).toBe(
+					`${name}:${requireAt(expectedObservations, index)}`,
+				);
+			}
+		}
+	});
+
 });
