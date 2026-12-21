@@ -1,6 +1,5 @@
 import { createReplicationClientTransport } from "@lisachandra/constant-protocol";
 import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant-protocol";
-
 import Iris = require("@rbxts/iris");
 import { UserInputService } from "@rbxts/services";
 
