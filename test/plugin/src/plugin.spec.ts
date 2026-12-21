@@ -204,6 +204,26 @@ describe("writer", () => {
 		expect(requests[0]!.body).toContain("src/test.ts");
 	});
 
+	it("should createIoServeWriter forwards send results", () => {
+		expect.hasAssertions();
+
+		const rejected = createIoServeWriter(() => ({ message: "io-serve rejected", ok: false }));
+
+		expect(
+			rejected.write("custom/path.json", {
+				"src/test.ts": { _defaults: { FOO: 0 }, FOO: 1 },
+			}),
+		).toEqual({ message: "io-serve rejected", ok: false });
+
+		const accepted = createIoServeWriter(() => ({ ok: true }));
+
+		expect(
+			accepted.write("custom/path.json", {
+				"src/test.ts": { _defaults: { FOO: 0 }, FOO: 1 },
+			}),
+		).toEqual({ ok: true });
+	});
+
 	it("should encodePersistedConstantFile produces valid JSON", () => {
 		expect.hasAssertions();
 

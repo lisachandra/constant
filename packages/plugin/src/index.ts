@@ -11,23 +11,32 @@ export {
 	startConstantPluginBootstrap,
 } from "./bootstrap";
 export {
-	type ConstantPluginCoordinator,
-	type ConstantPluginCoordinatorOptions,
-	createConstantPluginCoordinator,
-} from "./coordinator";
-export { applyConstantUpdate, getConstantsFilePath, resolveConstantsFilePath } from "./persistence";
+	type ConstantPluginController,
+	type ConstantPluginControllerDeps,
+	type ConstantPluginControllerUi,
+	createConstantPluginController,
+} from "./controller";
+export {
+	applyConstantUpdate,
+	type ConstantPersistenceReader,
+	type ConstantPersistenceWriter,
+	type ConstantPersistenceWriteResult,
+	type ConstantPluginPersistence,
+	type ConstantPluginPersistenceOptions,
+	type ConstantScope,
+	createConstantPluginPersistence,
+	getConstantsFilePath,
+	type PersistedConstantFile,
+	type PersistedConstantGroup,
+	resolveConstantsFilePath,
+	type SerializedConstant,
+} from "./persistence";
 export {
 	type ConstantIoServeReader,
 	type ConstantIoServeReadRequest,
 	createHttpIoServeReader,
 	createIoServeReader,
 } from "./reader";
-export {
-	type ConstantPersistenceReader,
-	type ConstantPersistenceWriter,
-	type ConstantPluginPersistenceService,
-	createConstantPluginPersistenceService,
-} from "./service";
 export {
 	buildIoServeUrl,
 	buildIoServeWriteUrl,

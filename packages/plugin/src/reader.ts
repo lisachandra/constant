@@ -1,7 +1,10 @@
 import { HttpService } from "@rbxts/services";
 
-import type { PersistedConstantFile, PersistedConstantGroup } from "./persistence";
-import type { ConstantPersistenceReader } from "./service";
+import type {
+	ConstantPersistenceReader,
+	PersistedConstantFile,
+	PersistedConstantGroup,
+} from "./persistence";
 import { buildIoServeUrl } from "./writer";
 
 function isPersistedConstantGroup(value: unknown): value is PersistedConstantGroup {

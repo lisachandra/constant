@@ -1,7 +1,8 @@
+import { createBindableUpdateTransport } from "@lisachandra/constant-protocol";
 import { getMember } from "@lisachandra/core/utils/type";
 import {
 	buildIoServeWriteUrl,
-	createConstantPluginCoordinator,
+	createConstantPluginPersistence,
 	createHttpIoServeWriter,
 	encodePersistedConstantFile,
 } from "@lisachandra/plugin";
@@ -41,9 +42,9 @@ describe("end-to-end persistence", () => {
 		HttpService.RequestAsync = mockRequestAsync;
 
 		const event = new Instance("BindableEvent");
-		const coordinator = createConstantPluginCoordinator(
+		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ event, flushDelaySeconds: 0 },
+			{ flushDelaySeconds: 0, transport: createBindableUpdateTransport(event) },
 		);
 
 		event.Fire({
@@ -89,9 +90,9 @@ describe("end-to-end persistence", () => {
 		HttpService.RequestAsync = mockRequestAsync;
 
 		const event = new Instance("BindableEvent");
-		const coordinator = createConstantPluginCoordinator(
+		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ event, flushDelaySeconds: 0 },
+			{ flushDelaySeconds: 0, transport: createBindableUpdateTransport(event) },
 		);
 
 		event.Fire({
@@ -148,9 +149,9 @@ describe("end-to-end persistence", () => {
 		HttpService.RequestAsync = mockRequestAsync;
 
 		const event = new Instance("BindableEvent");
-		const coordinator = createConstantPluginCoordinator(
+		const coordinator = createConstantPluginPersistence(
 			createHttpIoServeWriter("http://test:33333"),
-			{ autoFlush: false, event },
+			{ autoFlush: false, transport: createBindableUpdateTransport(event) },
 		);
 
 		event.Fire({

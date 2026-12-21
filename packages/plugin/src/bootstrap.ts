@@ -1,32 +1,39 @@
-import { createConstantPluginCoordinator } from "./coordinator";
-import type { ConstantPluginCoordinator, ConstantPluginCoordinatorOptions } from "./coordinator";
-import type { ConstantScope, PersistedConstantFile } from "./persistence";
+import { createConstantPluginPersistence } from "./persistence";
+import type {
+	ConstantPersistenceReader,
+	ConstantPluginPersistence,
+	ConstantPluginPersistenceOptions,
+} from "./persistence";
 import { createHttpIoServeReader } from "./reader";
 import { createHttpIoServeWriter } from "./writer";
 
-export interface ConstantPluginBootstrapOptions extends ConstantPluginCoordinatorOptions {
+export interface ConstantPluginBootstrapOptions extends Omit<
+	ConstantPluginPersistenceOptions,
+	"reader"
+> {
 	baseUrl?: string;
-	initialSnapshots?: Partial<Record<ConstantScope, PersistedConstantFile>>;
+	reader?: ConstantPersistenceReader;
 }
 
 export interface ConstantPluginBootstrapHandle {
-	readonly coordinator: ConstantPluginCoordinator;
+	readonly persistence: ConstantPluginPersistence;
 	stop(): void;
 }
 
 export function startConstantPluginBootstrap(
 	options: ConstantPluginBootstrapOptions = {},
 ): ConstantPluginBootstrapHandle {
-	const writer = createHttpIoServeWriter(options.baseUrl);
-	const coordinator = createConstantPluginCoordinator(writer, {
-		...options,
-		reader: options.reader ?? createHttpIoServeReader(options.baseUrl),
+	const { baseUrl, reader, ...persistenceOptions } = options;
+	const writer = createHttpIoServeWriter(baseUrl);
+	const persistence = createConstantPluginPersistence(writer, {
+		...persistenceOptions,
+		reader: reader ?? createHttpIoServeReader(baseUrl),
 	});
 
 	return {
-		coordinator,
+		persistence,
 		stop() {
-			coordinator.disconnect();
+			persistence.disconnect();
 		},
 	};
 }

@@ -6,7 +6,7 @@ Strongly-typed, chainable runtime constants for `roblox-ts` with Studio live edi
 
 - `@lisachandra/constant` — runtime constants, Iris editor, remote replication, compatibility re-exports
 - `@lisachandra/constant-protocol` — shared wire types, serialization, validation, and transport adapters
-- `@lisachandra/plugin` — Studio bridge, persistence coordinator, `io-serve` writers
+- `@lisachandra/plugin` — Studio bridge, persistence pipeline, `io-serve` adapters
 - `@lisachandra/test-constant` — runtime test place and example wiring
 - `@lisachandra/test-plugin` — plugin-side tests and bootstrap wiring
 
@@ -287,11 +287,11 @@ available over those adapters.
 The plugin package provides these layers:
 
 - `@lisachandra/constant-protocol` bindable transport — receive validated runtime payloads
-- `persistence.ts` — apply sourcePath-nested updates and map scope to JSON path
-- `service.ts` — keep per-scope snapshots in memory
-- `coordinator.ts` — subscribe, accumulate, debounce, flush
-- `writer.ts` — encode JSON and send through `io-serve`
-- `bootstrap.ts` — create the HTTP writer and start the coordinator
+- `persistence.ts` — own snapshots, debounce scheduling, scope flushing, disk hydration and localized write diagnostics
+- `studioUi.ts` — Studio widget and toolbar construction behind a UI seam
+- `controller.ts` — headless plugin lifecycle, status formatting, reconnect, play-mode flush refusal and teardown
+- `writer.ts` / `reader.ts` — encode JSON and send or read through `io-serve`
+- `bootstrap.ts` — create the HTTP writer/reader and start persistence with a `{ persistence, stop }` handle
 
 Bootstrap example:
 

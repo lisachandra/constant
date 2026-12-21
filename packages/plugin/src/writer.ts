@@ -1,7 +1,10 @@
 import { HttpService } from "@rbxts/services";
 
-import type { PersistedConstantFile } from "./persistence";
-import type { ConstantPersistenceWriter } from "./service";
+import type {
+	ConstantPersistenceWriter,
+	ConstantPersistenceWriteResult,
+	PersistedConstantFile,
+} from "./persistence";
 
 export interface ConstantIoServeWriteRequest {
 	body: string;
@@ -23,11 +26,11 @@ export function buildIoServeWriteUrl(baseUrl: string, path: string): string {
 }
 
 export function createIoServeWriter(
-	send: (request: ConstantIoServeWriteRequest) => void,
+	send: (request: ConstantIoServeWriteRequest) => void | ConstantPersistenceWriteResult,
 ): ConstantPersistenceWriter {
 	return {
 		write(path, contents) {
-			send({
+			return send({
 				body: encodePersistedConstantFile(contents),
 				path,
 			});
@@ -38,7 +41,7 @@ export function createIoServeWriter(
 export function createHttpIoServeWriter(
 	baseUrl = "http://localhost:33333",
 ): ConstantPersistenceWriter {
-	return createIoServeWriter((request) => {
+	return createIoServeWriter((request): ConstantPersistenceWriteResult => {
 		const url = buildIoServeWriteUrl(baseUrl, request.path);
 		const [success, responseOrError] = pcall(() =>
 			HttpService.RequestAsync({
@@ -52,10 +55,10 @@ export function createHttpIoServeWriter(
 		);
 
 		if (!success) {
-			warn(
-				`Failed to write constants through io-serve at ${url}: ${tostring(responseOrError)}`,
-			);
-			return;
+			return {
+				message: `Failed to write constants through io-serve at ${url}: ${tostring(responseOrError)}`,
+				ok: false,
+			};
 		}
 
 		const response = responseOrError as {
@@ -64,9 +67,12 @@ export function createHttpIoServeWriter(
 			Success: boolean;
 		};
 		if (!response.Success) {
-			warn(
-				`io-serve rejected constant write to ${url} with status ${response.StatusCode}: ${response.StatusMessage}`,
-			);
+			return {
+				message: `io-serve rejected constant write to ${url} with status ${response.StatusCode}: ${response.StatusMessage}`,
+				ok: false,
+			};
 		}
+
+		return { ok: true };
 	});
 }

@@ -33,10 +33,6 @@
 			"import": "./out/init.luau",
 			"types": "./out/index.d.ts"
 		},
-		"./coordinator": {
-			"import": "./out/coordinator.luau",
-			"types": "./out/coordinator.d.ts"
-		},
 		"./studio-state": {
 			"import": "./out/studioState.luau",
 			"types": "./out/studioState.d.ts"
