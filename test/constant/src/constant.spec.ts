@@ -61,7 +61,7 @@ describe("constant", () => {
 
 		expect(store.getSourcePath()).toBe("game.TestScript");
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- probes a removed public member at runtime
-		expect((store as unknown as Record<string, unknown>)["setSourcePath"]).toBeUndefined();
+		expect((store as unknown as Record<string, unknown>).setSourcePath).toBeUndefined();
 	});
 
 	it("should store can seed persisted values and defaults", () => {
