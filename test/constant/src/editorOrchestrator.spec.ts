@@ -14,7 +14,7 @@ import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant/
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 function createStore(
-	entries: Array<[string, number | boolean | string]> = [["WALK_SPEED", 16]],
+	entries: Array<[string, number | string | boolean]> = [["WALK_SPEED", 16]],
 	persisted: PersistedConstantGroup = {},
 	scope: "client" | "server" = "client",
 ): ConstantStore {
@@ -71,9 +71,13 @@ function createSink(): {
 	updates: Array<ConstantUpdatePayload>;
 } {
 	const updates = new Array<ConstantUpdatePayload>();
-	const sink = createMemoryUpdateSink((payload) => updates.push(payload));
+	const sink = createMemoryUpdateSink((payload) => {
+		updates.push(payload);
+	});
 	return {
-		onPersist: (payload) => sink.publish(payload),
+		onPersist: (payload) => {
+			sink.publish(payload);
+		},
 		updates,
 	};
 }
@@ -81,7 +85,7 @@ function createSink(): {
 interface CapturedValueObservation {
 	generation: number;
 	label: string;
-	value: boolean | number;
+	value: number | boolean;
 }
 
 function createCapturingNumberRenderer(
@@ -121,10 +125,10 @@ describe("constant editor orchestrator", () => {
 		const store = createStore();
 		const { onPersist, updates } = createSink();
 		const orchestrator = createConstantEditorOrchestrator();
-		let storeValueDuringPersist = -1;
+		let storeValueDuringPersist: SupportedPrimitive = -1;
 		const registration = orchestrator.registerEditor(store, {
 			onPersist: (payload) => {
-				storeValueDuringPersist = store.getDefinitions().get("WALK_SPEED")?.currentValue as number;
+				storeValueDuringPersist = store.getDefinitions().get("WALK_SPEED")?.currentValue;
 				onPersist(payload);
 			},
 			persistMode: "auto",
@@ -142,6 +146,7 @@ describe("constant editor orchestrator", () => {
 		expect(requireFirst(updates).name).toBe("WALK_SPEED");
 		expect(requireFirst(updates).serializedValue).toBe(24);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -165,6 +170,7 @@ describe("constant editor orchestrator", () => {
 		expect(readValue(store, "WALK_SPEED")).toBe(24);
 		expect(updates.size()).toBe(0);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.has("WALK_SPEED")).toBe(true);
+
 		orchestrator.dispose();
 	});
 
@@ -189,14 +195,18 @@ describe("constant editor orchestrator", () => {
 		expect(updates.size()).toBe(1);
 		expect(requireFirst(updates).name).toBe("WALK_SPEED");
 		expect(requireFirst(updates).serializedValue).toBe(24);
+
 		const editor = requireFirst(orchestrator.getEditors());
+
 		expect(editor.dirtyNames.has("WALK_SPEED")).toBe(false);
 		expect(editor.dirtyNames.has("JUMP_POWER")).toBe(true);
 
 		orchestrator.saveValue(registration.editorId, "JUMP_POWER");
+
 		expect(updates.size()).toBe(2);
 		expect(requireAt(updates, 1).name).toBe("JUMP_POWER");
 		expect(editor.dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -225,6 +235,7 @@ describe("constant editor orchestrator", () => {
 		expect(requireAt(updates, 1).name).toBe("CHARLIE");
 		expect(requireAt(updates, 1).serializedValue).toBe(30);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -258,6 +269,7 @@ describe("constant editor orchestrator", () => {
 		expect(requireFirst(updates).name).toBe("WALK_SPEED");
 		expect(requireFirst(updates).serializedValue).toBe(20);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -309,14 +321,18 @@ describe("constant editor orchestrator", () => {
 		const clientStore = createStore([["WALK_SPEED", 16]], {}, "client");
 		const registration = orchestrator.registerEditor(clientStore);
 		const editors = orchestrator.getEditors();
+
 		expect(editors.size()).toBe(2);
 		expect(editors.some((editor) => editor.id === payload.id)).toBe(true);
 		expect(registration.editorId).toBe("client:src/client/constants.json:game.Client");
 
 		uninstall();
+
 		expect(unsubscribed).toBe(true);
+
 		orchestrator.dispose();
 	});
+
 	it("should resync a widget after resetValue", () => {
 		expect.hasAssertions();
 
@@ -337,9 +353,12 @@ describe("constant editor orchestrator", () => {
 		expect(observations.size()).toBe(2);
 		expect(requireFirst(observations).value).toBe(16);
 		expect(requireAt(observations, 1).value).toBe(16);
-		expect(requireAt(observations, 1).generation > requireFirst(observations).generation).toBe(true);
+		expect(requireAt(observations, 1).generation).toBeGreaterThan(
+			requireFirst(observations).generation,
+		);
 		expect(updates.size()).toBe(0);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -364,8 +383,11 @@ describe("constant editor orchestrator", () => {
 		expect(observations.size()).toBe(2);
 		expect(requireFirst(observations).value).toBe(24);
 		expect(requireAt(observations, 1).value).toBe(20);
-		expect(requireAt(observations, 1).generation > requireFirst(observations).generation).toBe(true);
+		expect(requireAt(observations, 1).generation).toBeGreaterThan(
+			requireFirst(observations).generation,
+		);
 		expect(readValue(store, "WALK_SPEED")).toBe(20);
+
 		orchestrator.dispose();
 	});
 
@@ -397,11 +419,60 @@ describe("constant editor orchestrator", () => {
 		expect(requireFirst(observations).value).toBe(24);
 		expect(requireAt(observations, 1).value).toBe(false);
 		expect(requireAt(observations, 2).value).toBe(20);
-		expect(requireAt(observations, 2).generation > requireFirst(observations).generation).toBe(true);
+		expect(requireAt(observations, 2).generation).toBeGreaterThan(
+			requireFirst(observations).generation,
+		);
+
 		const debugGeneration = requireAt(observations, 1).generation;
+
 		expect(requireAt(observations, 3).value).toBe(false);
 		expect(requireAt(observations, 3).generation).toBe(debugGeneration);
+
 		orchestrator.dispose();
 	});
 
+	it("should cache formatted current value labels and update immediately on store changes", () => {
+		expect.hasAssertions();
+
+		let store = new ConstantStore(
+			"client",
+			{ _defaults: { WALK_SPEED: 16 }, WALK_SPEED: 24 },
+			"src/client/constants.json",
+			"game.Client",
+		);
+		store = store.add("WALK_SPEED", 20);
+		const orchestrator = createConstantEditorOrchestrator();
+		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
+
+		expect(orchestrator.getFormattedDefinitionValue(registration.editorId, "WALK_SPEED")).toBe(
+			"24",
+		);
+
+		orchestrator.commitValue(registration.editorId, "WALK_SPEED", 30);
+
+		expect(orchestrator.getFormattedDefinitionValue(registration.editorId, "WALK_SPEED")).toBe(
+			"30",
+		);
+
+		orchestrator.resetValue(registration.editorId, "WALK_SPEED");
+
+		expect(orchestrator.getFormattedDefinitionValue(registration.editorId, "WALK_SPEED")).toBe(
+			"24",
+		);
+
+		orchestrator.reapplyDefault(registration.editorId, "WALK_SPEED");
+
+		expect(orchestrator.getFormattedDefinitionValue(registration.editorId, "WALK_SPEED")).toBe(
+			"20",
+		);
+
+		orchestrator.resetValue(registration.editorId, "WALK_SPEED");
+		orchestrator.reapplyDriftedDefaults(registration.editorId);
+
+		expect(orchestrator.getFormattedDefinitionValue(registration.editorId, "WALK_SPEED")).toBe(
+			"20",
+		);
+
+		orchestrator.dispose();
+	});
 });

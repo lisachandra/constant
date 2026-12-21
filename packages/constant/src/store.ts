@@ -17,9 +17,10 @@ import type {
 export class ConstantStore<T extends object = object> {
 	private readonly definitionNames = new Array<string>();
 	private readonly definitions = new Map<string, ConstantDefinition>();
+	private definitionSetRevision = 0;
 	private readonly listeners = new Set<() => void>();
-	private readonly revisions = new Map<string, number>();
 	private readonly liveOverrides = new Map<string, SupportedPrimitive>();
+	private readonly revisions = new Map<string, number>();
 	private readonly values: Record<string, SupportedPrimitive> = {};
 
 	constructor(
@@ -40,6 +41,7 @@ export class ConstantStore<T extends object = object> {
 		const definition = this.createDefinition(name, defaultValue);
 		this.definitions.set(name, definition);
 		this.definitionNames.push(name);
+		this.definitionSetRevision += 1;
 		this.revisions.set(name, 0);
 		this.values[name] = definition.currentValue;
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- builder adds K to T at the type level only
@@ -64,6 +66,10 @@ export class ConstantStore<T extends object = object> {
 
 	public getDefinitionNames(): ReadonlyArray<string> {
 		return this.definitionNames;
+	}
+
+	public getDefinitionSetRevision(): number {
+		return this.definitionSetRevision;
 	}
 
 	public getScope(): ConstantScope {

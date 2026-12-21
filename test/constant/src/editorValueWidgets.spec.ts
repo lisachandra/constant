@@ -46,6 +46,7 @@ function updateStoreValue<T extends object>(
 ): void {
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises store mutations by definition kind
 	store.updateValue(
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test exercises store mutations by definition kind
 		name as keyof T & string,
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test value matches the added definition kind
 		value as SupportedPrimitive & T[keyof T & string],
@@ -53,12 +54,7 @@ function updateStoreValue<T extends object>(
 }
 
 function createStore(): ConstantStore {
-	return new ConstantStore(
-		"client",
-		{},
-		"src/client/constants.json",
-		"game.TestScript",
-	);
+	return new ConstantStore("client", {}, "src/client/constants.json", "game.TestScript");
 }
 
 describe("editor value widgets", () => {
@@ -105,8 +101,11 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			numberRenderer,
-			(value) => numberCommits.push({ value }),
+			(value) => {
+				numberCommits.push({ value });
+			},
 		);
+
 		expect(numberInputs[0]).toEqual({
 			generation: 1,
 			label: "WALK_SPEED",
@@ -123,6 +122,7 @@ describe("editor value widgets", () => {
 			checkbox(input) {
 				expect(input.label).toBe("DEBUG");
 				expect(input.value).toBe(false);
+
 				return true;
 			},
 			dragNumber() {
@@ -143,8 +143,11 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			booleanRenderer,
-			(value) => booleanCommits.push({ value }),
+			(value) => {
+				booleanCommits.push({ value });
+			},
 		);
+
 		expect(booleanCommits).toEqual([{ value: true }]);
 
 		const stringStore = createStore().add("TITLE", "old");
@@ -161,6 +164,7 @@ describe("editor value widgets", () => {
 			},
 			inputText(input) {
 				expect(input.value).toBe("old");
+
 				return "new";
 			},
 			text() {},
@@ -172,14 +176,17 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			stringRenderer,
-			(value) => stringCommits.push({ value }),
+			(value) => {
+				stringCommits.push({ value });
+			},
 		);
+
 		expect(stringCommits).toEqual([{ value: "new" }]);
 
 		const colorStore = createStore().add("TINT", Color3.fromRGB(255, 128, 64));
 		const colorCommits = new Array<{ value: SupportedPrimitive }>();
-		let colorMin: undefined | Vector3;
-		let colorMax: undefined | Vector3;
+		let colorMin: Vector3 | undefined;
+		let colorMax: Vector3 | undefined;
 		const colorRenderer: ValueWidgetRenderer = {
 			checkbox() {
 				return undefined;
@@ -204,11 +211,16 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			colorRenderer,
-			(value) => colorCommits.push({ value }),
+			(value) => {
+				colorCommits.push({ value });
+			},
 		);
+
 		expect(colorMin).toEqual(new Vector3(0, 0, 0));
 		expect(colorMax).toEqual(new Vector3(255, 255, 255));
-		expect(tostring(requireFirst(colorCommits).value)).toBe(tostring(Color3.fromRGB(10, 20, 30)));
+		expect(tostring(requireFirst(colorCommits).value)).toBe(
+			tostring(Color3.fromRGB(10, 20, 30)),
+		);
 
 		const vectorStore = createStore().add("SIZE", new Vector3(1, 2, 3));
 		const vectorCommits = new Array<{ value: SupportedPrimitive }>();
@@ -221,6 +233,7 @@ describe("editor value widgets", () => {
 			},
 			dragVector3(input) {
 				expect(input.value).toEqual(new Vector3(1, 2, 3));
+
 				return new Vector3(4, 5, 6);
 			},
 			inputText() {
@@ -235,8 +248,11 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			vectorRenderer,
-			(value) => vectorCommits.push({ value }),
+			(value) => {
+				vectorCommits.push({ value });
+			},
 		);
+
 		expect(requireFirst(vectorCommits).value).toEqual(new Vector3(4, 5, 6));
 
 		const cframeStore = createStore().add("SPOT", new CFrame(1, 2, 3));
@@ -269,14 +285,20 @@ describe("editor value widgets", () => {
 			createValueWidgetCache(),
 			DEFAULT_NUMBER_OPTIONS,
 			cframeRenderer,
-			(value) => cframeCommits.push({ value }),
+			(value) => {
+				cframeCommits.push({ value });
+			},
 		);
+
 		expect(cframeInputs).toEqual([
 			{ key: "editor:SPOT:key:position", label: "SPOT Position" },
 			{ key: "editor:SPOT:key:rotation", label: "SPOT Rotation" },
 		]);
+
 		const committedCframe = requireFirst(cframeCommits).value;
+
 		expect(typeIs(committedCframe, "CFrame")).toBe(true);
+
 		if (typeIs(committedCframe, "CFrame")) {
 			expect(committedCframe.Position).toEqual(new Vector3(4, 5, 6));
 		}
@@ -322,11 +344,13 @@ describe("editor value widgets", () => {
 				renderer,
 				() => {},
 			);
+
 			expect(texts.size()).toBe(1);
 			expect(requireFirst(texts)).toBe(expectedText);
 			expect(controlsCalled).toBe(false);
 		}
 	});
+
 	it("should skip widget synchronization when a definition revision is unchanged", () => {
 		expect.hasAssertions();
 
@@ -335,6 +359,7 @@ describe("editor value widgets", () => {
 		const cache = createValueWidgetCache();
 		const renderCache = createValueWidgetCache();
 		const revision = store.getRevision("WALK_SPEED");
+
 		expect(syncValueWidget("editor:WALK_SPEED", definition, revision, cache)).toBe(true);
 		expect(syncValueWidget("editor:WALK_SPEED", definition, revision, cache)).toBe(false);
 
@@ -373,11 +398,14 @@ describe("editor value widgets", () => {
 			renderer,
 			() => {},
 		);
+
 		expect(generations).toEqual([1, 1]);
 
 		updateStoreValue(store, "WALK_SPEED", 24);
 		const nextRevision = store.getRevision("WALK_SPEED");
-		expect(nextRevision > revision).toBe(true);
+
+		expect(nextRevision).toBeGreaterThan(revision);
+
 		renderValueWidget(
 			"editor:render",
 			definition,
@@ -387,18 +415,14 @@ describe("editor value widgets", () => {
 			renderer,
 			() => {},
 		);
+
 		expect(generations).toEqual([1, 1, 2]);
 	});
 
 	it("should resync every supported value kind when a store value changes", () => {
 		expect.hasAssertions();
 
-		const cases: Array<[
-			string,
-			SupportedPrimitive,
-			SupportedPrimitive,
-			Array<string>,
-		]> = [
+		const cases: Array<[string, SupportedPrimitive, SupportedPrimitive, Array<string>]> = [
 			["NUMBER", 16, 24, ["number:24"]],
 			["STRING", "old", "new", ["string:new"]],
 			["BOOLEAN", false, true, ["boolean:true"]],
@@ -418,10 +442,7 @@ describe("editor value widgets", () => {
 				"CFRAME",
 				new CFrame(1, 2, 3),
 				new CFrame(4, 5, 6),
-				[
-					`vector:${tostring(new Vector3(4, 5, 6))}`,
-					"vector:-180, 0, 0",
-				],
+				[`vector:${tostring(new Vector3(4, 5, 6))}`, "vector:-180, 0, 0"],
 			],
 			[
 				"MATERIAL",
@@ -438,12 +459,14 @@ describe("editor value widgets", () => {
 			const cache = createValueWidgetCache();
 			const key = `editor:${name}`;
 			const firstRevision = store.getRevision(name);
+
 			expect(syncValueWidget(key, definition, firstRevision, cache)).toBe(true);
 			expect(syncValueWidget(key, definition, firstRevision, cache)).toBe(false);
 
 			updateStoreValue(store, name, nextValue);
 			const nextRevision = store.getRevision(name);
-			expect(nextRevision > firstRevision).toBe(true);
+
+			expect(nextRevision).toBeGreaterThan(firstRevision);
 			expect(syncValueWidget(key, definition, nextRevision, cache)).toBe(true);
 
 			const observations = new Array<string>();
@@ -477,7 +500,9 @@ describe("editor value widgets", () => {
 				renderer,
 				() => {},
 			);
+
 			expect(observations.size()).toBe(expectedObservations.size());
+
 			for (let index = 0; index < expectedObservations.size(); index++) {
 				expect(`${name}:${requireAt(observations, index)}`).toBe(
 					`${name}:${requireAt(expectedObservations, index)}`,
@@ -485,5 +510,4 @@ describe("editor value widgets", () => {
 			}
 		}
 	});
-
 });

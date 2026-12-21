@@ -5,8 +5,8 @@ import {
 	createMemoryUpdateSink,
 } from "@lisachandra/constant";
 import type {
+	ConstantScope,
 	ConstantUpdatePayload,
-	EditorRenderPlan,
 	PersistedConstantGroup,
 	ReplicatedClientMirrorPort,
 	SupportedPrimitive,
@@ -15,16 +15,12 @@ import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant/
 import { describe, expect, it } from "@rbxts/jest-globals";
 
 function createStore(
-	entries: Array<[string, number | boolean | string]>,
+	entries: Array<[string, number | string | boolean]>,
 	scope: "client" | "server" = "server",
 	persisted: PersistedConstantGroup = {},
+	sourcePath = `game.${scope === "client" ? "Client" : "Server"}`,
 ): ConstantStore {
-	let store = new ConstantStore(
-		scope,
-		persisted,
-		`src/${scope}/constants.json`,
-		`game.${scope === "client" ? "Client" : "Server"}`,
-	);
+	let store = new ConstantStore(scope, persisted, `src/${scope}/constants.json`, sourcePath);
 	for (const [name, value] of entries) {
 		store = store.add(name, value);
 	}
@@ -54,9 +50,13 @@ function createSink(): {
 	updates: Array<ConstantUpdatePayload>;
 } {
 	const updates = new Array<ConstantUpdatePayload>();
-	const sink = createMemoryUpdateSink((payload) => updates.push(payload));
+	const sink = createMemoryUpdateSink((payload) => {
+		updates.push(payload);
+	});
 	return {
-		onPersist: (payload) => sink.publish(payload),
+		onPersist: (payload) => {
+			sink.publish(payload);
+		},
 		updates,
 	};
 }
@@ -73,6 +73,7 @@ describe("editor render plan", () => {
 			expansion: { expandedGroups: new Set(), expandedScopes: new Set() },
 			searchQuery: "",
 		});
+
 		expect(collapsed.scopes.size()).toBe(2);
 		expect(requireAt(collapsed.scopes, 0).scope).toBe("server");
 		expect(requireAt(collapsed.scopes, 0).groups.size()).toBe(0);
@@ -87,9 +88,13 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const serverScope = requireAt(serverExpanded.scopes, 0);
+
 		expect(serverScope.scope).toBe("server");
+
 		const serverGroup = requireFirst(serverScope.groups);
+
 		expect(serverGroup.definitions.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -111,6 +116,7 @@ describe("editor render plan", () => {
 			},
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(collapsed.scopes).groups).definitions.size()).toBe(0);
 
 		const expanded = createEditorRenderPlan(orchestrator, {
@@ -121,9 +127,11 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const definitions = requireFirst(requireFirst(expanded.scopes).groups).definitions;
+
 		expect(definitions.size()).toBe(2);
 		expect(definitions[0]?.[0]).toBe("ALPHA");
 		expect(definitions[1]?.[0]).toBe("BRAVO");
+
 		orchestrator.dispose();
 	});
 
@@ -147,6 +155,7 @@ describe("editor render plan", () => {
 			expansion: collapsedExpansion,
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(collapsed.scopes).groups).definitions.size()).toBe(0);
 
 		const expandedExpansion = {
@@ -158,25 +167,30 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const expandedGroup = requireFirst(requireFirst(expanded.scopes).groups);
+
 		expect(expandedGroup.definitions.size()).toBe(1);
 		expect(expandedGroup.dirtyNames.has("WALK_SPEED")).toBe(true);
 
-		const recollapsed = createEditorRenderPlan(orchestrator, {
+		const collapsedAgain = createEditorRenderPlan(orchestrator, {
 			expansion: collapsedExpansion,
 			searchQuery: "",
 		});
-		expect(requireFirst(requireFirst(recollapsed.scopes).groups).definitions.size()).toBe(0);
+
+		expect(requireFirst(requireFirst(collapsedAgain.scopes).groups).definitions.size()).toBe(0);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.has("WALK_SPEED")).toBe(true);
 
 		orchestrator.saveAll(registration.editorId);
+
 		expect(updates.size()).toBe(1);
 		expect(requireFirst(updates).serializedValue).toBe(24);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
 
 		orchestrator.commitValue(registration.editorId, "WALK_SPEED", 30);
 		orchestrator.resetValue(registration.editorId, "WALK_SPEED");
+
 		expect(readValue(store, "WALK_SPEED")).toBe(16);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -197,6 +211,7 @@ describe("editor render plan", () => {
 			},
 			searchQuery: "walk",
 		});
+
 		expect(requireFirst(requireFirst(collapsed.scopes).groups).definitions.size()).toBe(0);
 
 		const expanded = createEditorRenderPlan(orchestrator, {
@@ -207,6 +222,7 @@ describe("editor render plan", () => {
 			searchQuery: "walk",
 		});
 		const matchingDefinitions = requireFirst(requireFirst(expanded.scopes).groups).definitions;
+
 		expect(matchingDefinitions.size()).toBe(1);
 		expect(matchingDefinitions[0]?.[0]).toBe("WALK_SPEED");
 
@@ -217,7 +233,9 @@ describe("editor render plan", () => {
 			},
 			searchQuery: "Server",
 		});
+
 		expect(requireFirst(requireFirst(labelOnly.scopes).groups).definitions.size()).toBe(2);
+
 		orchestrator.dispose();
 	});
 
@@ -225,9 +243,7 @@ describe("editor render plan", () => {
 		expect.hasAssertions();
 
 		const orchestrator = createConstantEditorOrchestrator();
-		let onRegistration:
-			| undefined
-			| ((payload: ReplicatedEditorRegistrationPayload) => void);
+		let onRegistration: undefined | ((payload: ReplicatedEditorRegistrationPayload) => void);
 		const updates = new Array<ConstantUpdatePayload>();
 		const mirrorStore = createStore([["PART_SIZE", 6]], "server");
 		const mirrorId = "server:src/server/constants.json:game.Server";
@@ -235,7 +251,9 @@ describe("editor render plan", () => {
 			createMirror() {
 				return {
 					options: {
-						onPersist: (payload) => updates.push(payload),
+						onPersist: (payload) => {
+							updates.push(payload);
+						},
 						persistMode: "manual",
 					},
 					store: mirrorStore,
@@ -267,31 +285,38 @@ describe("editor render plan", () => {
 
 		const allExpanded = createEditorRenderPlan(orchestrator, {
 			expansion: {
-				expandedGroups: new Set([mirrorId, clientRegistration.editorId]),
-				expandedScopes: new Set(["server", "client"]),
+				expandedGroups: new Set([clientRegistration.editorId, mirrorId]),
+				expandedScopes: new Set(["client", "server"]),
 			},
 			searchQuery: "",
 		});
 		const serverGroups = requireFirst(allExpanded.scopes).groups;
 		const mirrorGroup = requireFirst(serverGroups);
+
 		expect(mirrorGroup.editor.id).toBe(mirrorId);
 		expect(mirrorGroup.definitions.size()).toBe(1);
 
 		const mirrorCollapsed = createEditorRenderPlan(orchestrator, {
 			expansion: {
 				expandedGroups: new Set([clientRegistration.editorId]),
-				expandedScopes: new Set(["server", "client"]),
+				expandedScopes: new Set(["client", "server"]),
 			},
 			searchQuery: "",
 		});
-		expect(requireFirst(requireFirst(mirrorCollapsed.scopes).groups).definitions.size()).toBe(0);
+
+		expect(requireFirst(requireFirst(mirrorCollapsed.scopes).groups).definitions.size()).toBe(
+			0,
+		);
 
 		orchestrator.commitValue(mirrorId, "PART_SIZE", 8);
 		orchestrator.saveAll(mirrorId);
+
 		expect(updates.size()).toBe(1);
 		expect(requireFirst(updates).serializedValue).toBe(8);
+
 		orchestrator.dispose();
 	});
+
 	it("should cap rendered definition rows to one page in an expanded group", () => {
 		expect.hasAssertions();
 
@@ -314,6 +339,7 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const group = requireFirst(requireFirst(expanded.scopes).groups);
+
 		expect(group.definitions.size()).toBe(2);
 		expect(group.page.pageIndex).toBe(0);
 		expect(group.page.pageCount).toBe(3);
@@ -328,8 +354,10 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const collapsedGroup = requireFirst(requireFirst(collapsed.scopes).groups);
+
 		expect(collapsedGroup.definitions.size()).toBe(0);
 		expect(collapsedGroup.page.totalCount).toBe(5);
+
 		orchestrator.dispose();
 	});
 
@@ -358,8 +386,10 @@ describe("editor render plan", () => {
 				searchQuery: "",
 			});
 			const group = requireFirst(requireFirst(plan.scopes).groups);
+
 			expect(group.page.pageIndex).toBe(page);
-			expect(group.definitions.size() <= 2).toBe(true);
+			expect(group.definitions.size()).toBeLessThanOrEqual(2);
+
 			for (const [name] of group.definitions) {
 				names.push(name);
 			}
@@ -376,6 +406,7 @@ describe("editor render plan", () => {
 			pageSize: 2,
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(clampedHigh.scopes).groups).page.pageIndex).toBe(2);
 
 		orchestrator.setEditorPage(registration.editorId, -5);
@@ -387,7 +418,9 @@ describe("editor render plan", () => {
 			pageSize: 2,
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(clampedLow.scopes).groups).page.pageIndex).toBe(0);
+
 		orchestrator.dispose();
 	});
 
@@ -414,11 +447,13 @@ describe("editor render plan", () => {
 			searchQuery: "alpha",
 		});
 		const group = requireFirst(requireFirst(plan.scopes).groups);
+
 		expect(group.page.pageIndex).toBe(0);
 		expect(group.page.pageCount).toBe(1);
 		expect(group.page.totalCount).toBe(1);
 		expect(group.definitions.size()).toBe(1);
 		expect(group.definitions[0]?.[0]).toBe("ALPHA");
+
 		orchestrator.dispose();
 	});
 
@@ -449,6 +484,7 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const pageTwoGroup = requireFirst(requireFirst(pageTwo.scopes).groups);
+
 		expect(pageTwoGroup.definitions.size()).toBe(2);
 		expect(pageTwoGroup.dirtyNames.has("ALPHA")).toBe(true);
 
@@ -460,6 +496,7 @@ describe("editor render plan", () => {
 			pageSize: 2,
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(collapsed.scopes).groups).definitions.size()).toBe(0);
 
 		orchestrator.setEditorPage(registration.editorId, 0);
@@ -472,14 +509,17 @@ describe("editor render plan", () => {
 			searchQuery: "",
 		});
 		const pageOneGroup = requireFirst(requireFirst(pageOne.scopes).groups);
+
 		expect(pageOneGroup.definitions[0]?.[0]).toBe("ALPHA");
 		expect(pageOneGroup.dirtyNames.has("ALPHA")).toBe(true);
 
 		orchestrator.saveValue(registration.editorId, "ALPHA");
+
 		expect(updates.size()).toBe(1);
 		expect(requireFirst(updates).name).toBe("ALPHA");
 		expect(requireFirst(updates).serializedValue).toBe(10);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.has("ALPHA")).toBe(false);
+
 		orchestrator.dispose();
 	});
 
@@ -509,16 +549,129 @@ describe("editor render plan", () => {
 			pageSize: 2,
 			searchQuery: "",
 		});
+
 		expect(requireFirst(requireFirst(plan.scopes).groups).definitions.size()).toBe(2);
 
 		orchestrator.saveAll(registration.editorId);
+
 		expect(updates.size()).toBe(2);
 		expect(requireFirst(updates).name).toBe("ALPHA");
 		expect(requireFirst(updates).serializedValue).toBe(10);
 		expect(requireAt(updates, 1).name).toBe("ECHO");
 		expect(requireAt(updates, 1).serializedValue).toBe(50);
 		expect(requireFirst(orchestrator.getEditors()).dirtyNames.size()).toBe(0);
+
 		orchestrator.dispose();
 	});
 
+	it("should invalidate search caches when editors mount or unmount", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const registrationA = orchestrator.registerEditor(
+			createStore([["WALK_SPEED", 16]], "server"),
+		);
+		const first = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registrationA.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			searchQuery: "server",
+		});
+
+		expect(requireFirst(first.scopes).groups.size()).toBe(1);
+
+		const registrationB = orchestrator.registerEditor(
+			createStore([["WALK_SPEED", 16]], "server", {}, "game.ServerTwo"),
+		);
+		const mounted = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registrationA.editorId, registrationB.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			searchQuery: "server",
+		});
+
+		expect(requireFirst(mounted.scopes).groups.size()).toBe(2);
+
+		registrationB.dispose();
+		const unmounted = createEditorRenderPlan(orchestrator, {
+			expansion: {
+				expandedGroups: new Set([registrationA.editorId]),
+				expandedScopes: new Set(["server"]),
+			},
+			searchQuery: "server",
+		});
+
+		expect(requireFirst(unmounted.scopes).groups.size()).toBe(1);
+
+		orchestrator.dispose();
+	});
+
+	it("should cache drifted definition scans until the definition set changes", () => {
+		expect.hasAssertions();
+
+		const orchestrator = createConstantEditorOrchestrator();
+		const persisted: PersistedConstantGroup = {
+			_defaults: { MAX_HEALTH: 100, NEW: 5, WALK_SPEED: 16 },
+			MAX_HEALTH: 100,
+			NEW: 5,
+			WALK_SPEED: 24,
+		};
+		let store = new ConstantStore(
+			"server",
+			persisted,
+			"src/server/constants.json",
+			"game.Server",
+		);
+		store = store.add("WALK_SPEED", 20).add("MAX_HEALTH", 100);
+		const registration = orchestrator.registerEditor(store, { persistMode: "manual" });
+		const expansion: {
+			expandedGroups: ReadonlySet<string>;
+			expandedScopes: ReadonlySet<ConstantScope>;
+		} = {
+			expandedGroups: new Set([registration.editorId]),
+			expandedScopes: new Set(["server"]),
+		};
+		const first = createEditorRenderPlan(orchestrator, {
+			expansion,
+			searchQuery: "",
+		});
+		const firstGroup = requireFirst(requireFirst(first.scopes).groups);
+
+		expect(firstGroup.driftedNames).toEqual(["WALK_SPEED"]);
+
+		const second = createEditorRenderPlan(orchestrator, {
+			expansion,
+			searchQuery: "",
+		});
+		const secondGroup = requireFirst(requireFirst(second.scopes).groups);
+
+		expect(secondGroup.driftedNames === firstGroup.driftedNames).toBe(true);
+
+		orchestrator.commitValue(registration.editorId, "WALK_SPEED", 25);
+		orchestrator.resetValue(registration.editorId, "WALK_SPEED");
+		orchestrator.reapplyDriftedDefaults(registration.editorId);
+		const afterValueChanges = createEditorRenderPlan(orchestrator, {
+			expansion,
+			searchQuery: "",
+		});
+
+		expect(
+			requireFirst(requireFirst(afterValueChanges.scopes).groups).driftedNames ===
+				firstGroup.driftedNames,
+		).toBe(true);
+
+		store = store.add("NEW", 10);
+		const afterAdd = createEditorRenderPlan(orchestrator, {
+			expansion,
+			searchQuery: "",
+		});
+		const afterAddGroup = requireFirst(requireFirst(afterAdd.scopes).groups);
+
+		expect(afterAddGroup.driftedNames === firstGroup.driftedNames).toBe(false);
+		expect(afterAddGroup.driftedNames).toEqual(["WALK_SPEED", "NEW"]);
+
+		orchestrator.dispose();
+	});
 });

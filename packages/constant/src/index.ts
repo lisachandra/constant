@@ -29,12 +29,13 @@ export {
 } from "./bridge";
 
 export {
+	type ConstantEditorOrchestrator,
 	createConstantEditorOrchestrator,
 	createEditorGroupRenderPlan,
 	createEditorRenderPlan,
 	createEditorScopeRenderPlan,
 	EDITOR_PAGE_SIZE,
-	type ConstantEditorOrchestrator,
+	type EditorDriftCache,
 	type EditorGroupRenderPlan,
 	type EditorPageInfo,
 	type EditorRegistration,
@@ -66,6 +67,8 @@ export {
 } from "./replication";
 
 export {
+	createEditorSearchCache,
+	type EditorSearchCache,
 	type EditorSearchInput,
 	type EditorSearchResult,
 	getEditorSourceLabel,

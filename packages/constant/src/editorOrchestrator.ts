@@ -2,13 +2,14 @@ import { createConstantUpdatePayload } from "./bridge";
 import {
 	createValueWidgetCache,
 	getNumberWidgetOptions,
+	getValueWidgetFormattedValue,
 	renderValueWidget as renderEditorValueWidget,
 	syncValueWidget,
 } from "./editorValueWidgets";
 import type { ValueWidgetCache, ValueWidgetRenderer } from "./editorValueWidgets";
 import { createEditorId } from "./registration";
-import { getEditorSourceLabel, rankEditorGroups } from "./search";
-import type { EditorSearchResult } from "./search";
+import { createEditorSearchCache, getEditorSourceLabel, rankEditorGroups } from "./search";
+import type { EditorSearchCache, EditorSearchResult } from "./search";
 import type { ConstantStore } from "./store";
 import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type {
@@ -19,8 +20,14 @@ import type {
 	SupportedPrimitive,
 } from "./types";
 
+export interface EditorDriftCache {
+	definitionSetRevision: number;
+	names: Array<string>;
+}
+
 export interface RegisteredEditorView {
 	readonly dirtyNames: ReadonlySet<string>;
+	readonly driftCache?: EditorDriftCache;
 	readonly id: string;
 	readonly options: ConstantEditorOptions;
 	readonly path: string;
@@ -73,9 +80,7 @@ export interface ReplicatedClientMirror {
 
 export interface ReplicatedClientMirrorPort {
 	createMirror(payload: ReplicatedEditorRegistrationPayload): ReplicatedClientMirror;
-	subscribe(
-		onRegistration: (payload: ReplicatedEditorRegistrationPayload) => void,
-	): () => void;
+	subscribe(onRegistration: (payload: ReplicatedEditorRegistrationPayload) => void): () => void;
 }
 
 export interface EditorRegistration {
@@ -88,19 +93,14 @@ export interface ConstantEditorOrchestrator {
 	dispose(): void;
 	getEditorPage(editorId: string): number;
 	getEditors(): ReadonlyArray<RegisteredEditorView>;
+	getFormattedDefinitionValue(editorId: string, name: string): string;
+	getSearchCache(scope: ConstantScope): EditorSearchCache;
 	hasEditors(): boolean;
 	installReplicatedMirrorSync(port: ReplicatedClientMirrorPort): () => void;
 	reapplyDefault(editorId: string, name: string): void;
 	reapplyDriftedDefaults(editorId: string): ReadonlyArray<string>;
-	registerEditor(
-		store: ConstantStore,
-		options?: ConstantEditorOptions,
-	): EditorRegistration;
-	renderValueWidget(
-		editorId: string,
-		name: string,
-		renderer: ValueWidgetRenderer,
-	): void;
+	registerEditor(store: ConstantStore, options?: ConstantEditorOptions): EditorRegistration;
+	renderValueWidget(editorId: string, name: string, renderer: ValueWidgetRenderer): void;
 	resetValue(editorId: string, name: string): void;
 	saveAll(editorId: string): void;
 	saveValue(editorId: string, name: string): void;
@@ -125,6 +125,10 @@ function createEditorRecord(
 	path: string,
 ): EditorRecord {
 	const dirtyNames = new Set<string>();
+	const driftCache: EditorDriftCache = {
+		definitionSetRevision: -1,
+		names: [],
+	};
 	const record: EditorRecord = {
 		dirtyNames,
 		id,
@@ -134,6 +138,7 @@ function createEditorRecord(
 		store,
 		view: {
 			dirtyNames,
+			driftCache,
 			id,
 			options,
 			path,
@@ -160,6 +165,7 @@ function updateStoreValue<T extends object>(
 ): void {
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic store
 	store.updateValue(
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic store
 		name as keyof T & string,
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller validated the definition kind
 		value as SupportedPrimitive & T[keyof T & string],
@@ -193,7 +199,11 @@ function getPersistMode(record: EditorRecord): "auto" | "manual" {
 	return record.options.persistMode ?? "manual";
 }
 
-function syncEditorWidget(record: EditorRecord, name: string, definition: ConstantDefinition): void {
+function syncEditorWidget(
+	record: EditorRecord,
+	name: string,
+	definition: ConstantDefinition,
+): void {
 	syncValueWidget(
 		`${record.id}:${name}`,
 		definition,
@@ -215,6 +225,12 @@ function finalizeValue(record: EditorRecord, name: string): void {
 }
 
 function getDriftedNames(editor: RegisteredEditorView): Array<string> {
+	const revision = editor.store.getDefinitionSetRevision();
+	const cache = editor.driftCache;
+	if (cache?.definitionSetRevision === revision) {
+		return cache.names;
+	}
+
 	const driftedNames = new Array<string>();
 	const definitions = editor.store.getDefinitions();
 	for (const name of editor.store.getDefinitionNames()) {
@@ -222,6 +238,11 @@ function getDriftedNames(editor: RegisteredEditorView): Array<string> {
 		if (definition?.defaultDrifted === true) {
 			driftedNames.push(name);
 		}
+	}
+
+	if (cache !== undefined) {
+		cache.definitionSetRevision = revision;
+		cache.names = driftedNames;
 	}
 
 	return driftedNames;
@@ -261,7 +282,7 @@ export function createEditorGroupRenderPlan(
 			totalCount,
 		},
 		persistMode: editor.options.persistMode ?? "manual",
-		sourceLabel: getEditorSourceLabel(editor.path),
+		sourceLabel: group.sourceLabel ?? getEditorSourceLabel(editor.path),
 	};
 }
 
@@ -285,7 +306,11 @@ export function createEditorScopeRenderPlan(
 	searchQuery: string,
 	pageSize = EDITOR_PAGE_SIZE,
 ): EditorScopeRenderPlan {
-	const groups = rankEditorGroups(getScopeEditors(orchestrator, scope), searchQuery);
+	const groups = rankEditorGroups(
+		getScopeEditors(orchestrator, scope),
+		searchQuery,
+		orchestrator.getSearchCache(scope),
+	);
 	const groupPlans = new Array<EditorGroupRenderPlan>();
 	for (const group of groups) {
 		groupPlans.push(
@@ -319,7 +344,11 @@ export function createEditorRenderPlan(
 			continue;
 		}
 
-		const groups = rankEditorGroups(scopeEditors, options.searchQuery);
+		const groups = rankEditorGroups(
+			scopeEditors,
+			options.searchQuery,
+			orchestrator.getSearchCache(scope),
+		);
 		const groupPlans = new Array<EditorGroupRenderPlan>();
 		for (const group of groups) {
 			groupPlans.push(
@@ -344,6 +373,21 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 	const registeredEditors = new Map<string, EditorRecord>();
 	const replicatedClientEditors = new Map<string, ReplicatedClientMirror>();
 	const mirrorUnsubscribes = new Set<() => void>();
+	const searchCaches = new Map<ConstantScope, EditorSearchCache>();
+
+	function getSearchCache(scope: ConstantScope): EditorSearchCache {
+		let cache = searchCaches.get(scope);
+		if (cache === undefined) {
+			cache = createEditorSearchCache();
+			searchCaches.set(scope, cache);
+		}
+
+		return cache;
+	}
+
+	function invalidateSearchCaches(): void {
+		searchCaches.clear();
+	}
 
 	function requireRecord(editorId: string): EditorRecord {
 		const record = registeredEditors.get(editorId);
@@ -364,6 +408,17 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 
 	function setEditorPage(editorId: string, pageIndex: number): void {
 		requireRecord(editorId).pageIndex = math.max(0, math.floor(pageIndex));
+	}
+
+	function getFormattedDefinitionValue(editorId: string, name: string): string {
+		const record = requireRecord(editorId);
+		const definition = requireDefinition(record, name);
+		return getValueWidgetFormattedValue(
+			`${record.id}:${name}`,
+			definition,
+			record.store.getRevision(name),
+			record.widgetCache,
+		);
 	}
 
 	function commitValue(editorId: string, name: string, value: SupportedPrimitive): void {
@@ -457,12 +512,7 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 			store.getSourcePath(),
 		);
 		const resolvedStore = replicatedClientEditors.get(editorId)?.store ?? store;
-		const record = createEditorRecord(
-			editorId,
-			resolvedStore,
-			options,
-			store.getSourcePath(),
-		);
+		const record = createEditorRecord(editorId, resolvedStore, options, store.getSourcePath());
 		registerEditorRecord(record);
 		const mountedEditorIds = [editorId];
 
@@ -486,11 +536,15 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 			}
 		}
 
+		invalidateSearchCaches();
+
 		return {
 			dispose() {
 				for (const mountedEditorId of mountedEditorIds) {
 					registeredEditors.delete(mountedEditorId);
 				}
+
+				invalidateSearchCaches();
 			},
 			editorId,
 		};
@@ -525,6 +579,7 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 
 		replicatedClientEditors.clear();
 		registeredEditors.clear();
+		invalidateSearchCaches();
 	}
 
 	return {
@@ -544,6 +599,12 @@ export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
 			}
 
 			return editors;
+		},
+		getFormattedDefinitionValue(editorId, name) {
+			return getFormattedDefinitionValue(editorId, name);
+		},
+		getSearchCache(scope) {
+			return getSearchCache(scope);
 		},
 		hasEditors() {
 			return registeredEditors.size() > 0;

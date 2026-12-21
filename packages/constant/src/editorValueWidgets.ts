@@ -42,10 +42,10 @@ export interface Vector3WidgetInput {
 }
 
 export interface ValueWidgetRenderer {
-	checkbox(input: BooleanWidgetInput): undefined | boolean;
-	dragNumber(input: NumberWidgetInput): undefined | number;
-	dragVector3(input: Vector3WidgetInput): undefined | Vector3;
-	inputText(input: TextWidgetInput): undefined | string;
+	checkbox(input: BooleanWidgetInput): boolean | undefined;
+	dragNumber(input: NumberWidgetInput): number | undefined;
+	dragVector3(input: Vector3WidgetInput): Vector3 | undefined;
+	inputText(input: TextWidgetInput): string | undefined;
 	text(text: string): void;
 }
 
@@ -63,6 +63,7 @@ interface ValueWidgetValues {
 }
 
 interface ValueWidgetCacheEntry {
+	formattedValue: string;
 	generation: number;
 	revision: number;
 	values: ValueWidgetValues;
@@ -109,7 +110,10 @@ function readDefinitionValue(
 	return definition.currentValue;
 }
 
-function normalizeValueWidget(definition: ConstantDefinition): ValueWidgetValues {
+function normalizeValueWidget(
+	definition: ConstantDefinition,
+	formattedValue: string,
+): ValueWidgetValues {
 	if (definition.kind === "number") {
 		return {
 			kind: "number",
@@ -164,7 +168,7 @@ function normalizeValueWidget(definition: ConstantDefinition): ValueWidgetValues
 	}
 
 	return {
-		fallbackText: `${definition.name}: ${formatValue(definition.currentValue)}`,
+		fallbackText: `${definition.name}: ${formattedValue}`,
 		kind: definition.kind,
 	};
 }
@@ -176,17 +180,34 @@ export function syncValueWidget(
 	cache: ValueWidgetCache,
 ): boolean {
 	const existing = cache.entries.get(key);
-	if (existing !== undefined && existing.revision === revision) {
+	if (existing?.revision === revision) {
 		return false;
 	}
 
+	const formattedValue = formatValue(definition.currentValue);
 	cache.nextGeneration += 1;
 	cache.entries.set(key, {
+		formattedValue,
 		generation: cache.nextGeneration,
 		revision,
-		values: normalizeValueWidget(definition),
+		values: normalizeValueWidget(definition, formattedValue),
 	});
 	return true;
+}
+
+export function getValueWidgetFormattedValue(
+	key: string,
+	definition: ConstantDefinition,
+	revision: number,
+	cache: ValueWidgetCache,
+): string {
+	syncValueWidget(key, definition, revision, cache);
+	const entry = cache.entries.get(key);
+	if (entry !== undefined) {
+		return entry.formattedValue;
+	}
+
+	return formatValue(definition.currentValue);
 }
 
 export function renderValueWidget(
@@ -204,7 +225,7 @@ export function renderValueWidget(
 		return;
 	}
 
-	const { generation, values } = entry;
+	const { formattedValue, generation, values } = entry;
 	const stepVector = new Vector3(
 		numberOptions.numberStep,
 		numberOptions.numberStep,
@@ -268,7 +289,11 @@ export function renderValueWidget(
 		});
 		if (nextValue !== undefined) {
 			onValueChange(
-				Color3.fromRGB(math.round(nextValue.X), math.round(nextValue.Y), math.round(nextValue.Z)),
+				Color3.fromRGB(
+					math.round(nextValue.X),
+					math.round(nextValue.Y),
+					math.round(nextValue.Z),
+				),
 			);
 		}
 
@@ -321,5 +346,5 @@ export function renderValueWidget(
 		return;
 	}
 
-	renderer.text(values.fallbackText ?? `${definition.name}: ${formatValue(definition.currentValue)}`);
+	renderer.text(values.fallbackText ?? `${definition.name}: ${formattedValue}`);
 }

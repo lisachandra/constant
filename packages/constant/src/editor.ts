@@ -7,14 +7,13 @@ import {
 } from "./editorOrchestrator";
 import type {
 	EditorGroupRenderPlan,
-	ReplicatedClientMirrorPort,
 	RegisteredEditorView,
+	ReplicatedClientMirrorPort,
 } from "./editorOrchestrator";
 import type { ValueWidgetRenderer } from "./editorValueWidgets";
 import { createStoreFromRegistration } from "./registration";
 import { createConstantReplicationClient } from "./replication";
 import { normalizeSearchQuery } from "./search";
-import { formatValue } from "./serialize";
 import type { ConstantStore } from "./store";
 import {
 	getOrCreateReplicatedEditorEvent,
@@ -64,12 +63,12 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		return state;
 	}
 
-	checkbox(input: {
+	public checkbox(input: {
 		generation: number;
 		key: string;
 		label: string;
 		value: boolean;
-	}): undefined | boolean {
+	}): boolean | undefined {
 		const state = this.getState(this.booleans, input.key, input.value, input.generation);
 		const checkbox = Iris.Checkbox([input.label], { isChecked: state });
 		if (checkbox.checked() || checkbox.unchecked()) {
@@ -79,7 +78,7 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		return undefined;
 	}
 
-	dragNumber(input: {
+	public dragNumber(input: {
 		generation: number;
 		key: string;
 		label: string;
@@ -87,7 +86,7 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		min: number;
 		step: number;
 		value: number;
-	}): undefined | number {
+	}): number | undefined {
 		const state = this.getState(this.numbers, input.key, input.value, input.generation);
 		const drag = Iris.DragNum([input.label, input.step, input.min, input.max], {
 			number: state,
@@ -99,7 +98,7 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		return undefined;
 	}
 
-	dragVector3(input: {
+	public dragVector3(input: {
 		generation: number;
 		key: string;
 		label: string;
@@ -107,7 +106,7 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		min?: Vector3;
 		step: Vector3;
 		value: Vector3;
-	}): undefined | Vector3 {
+	}): Vector3 | undefined {
 		const state = this.getState(this.vectors, input.key, input.value, input.generation);
 		const drag =
 			input.min !== undefined && input.max !== undefined
@@ -122,12 +121,12 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		return undefined;
 	}
 
-	inputText(input: {
+	public inputText(input: {
 		generation: number;
 		key: string;
 		label: string;
 		value: string;
-	}): undefined | string {
+	}): string | undefined {
 		const state = this.getState(this.strings, input.key, input.value, input.generation);
 		const textInput = Iris.InputText([input.label], { text: state });
 		if (textInput.textChanged()) {
@@ -137,7 +136,7 @@ class IrisValueWidgetRenderer implements ValueWidgetRenderer {
 		return undefined;
 	}
 
-	text(text: string): void {
+	public text(text: string): void {
 		Iris.Text([text]);
 	}
 }
@@ -231,11 +230,7 @@ function teardownSharedEditorIfEmpty(): void {
 	irisRenderers.clear();
 }
 
-function renderEditorScope(
-	scopeLabel: string,
-	scope: ConstantScope,
-	searchQuery: string,
-): void {
+function renderEditorScope(scopeLabel: string, scope: ConstantScope, searchQuery: string): void {
 	const scopeTree = Iris.Tree([scopeLabel]);
 	if (scopeTree.state.isUncollapsed.value) {
 		const scopePlan = createEditorScopeRenderPlan(sharedOrchestrator, scope, searchQuery);
@@ -282,10 +277,7 @@ function renderEditorGroup(group: EditorGroupRenderPlan): void {
 
 		if (group.page.pageCount > 1) {
 			Iris.Text([`Page ${group.page.pageIndex + 1} of ${group.page.pageCount}`]);
-			if (
-				group.page.pageIndex > 0 &&
-				Iris.Button(["Previous Page"]).clicked()
-			) {
+			if (group.page.pageIndex > 0 && Iris.Button(["Previous Page"]).clicked()) {
 				sharedOrchestrator.setEditorPage(editor.id, group.page.pageIndex - 1);
 			}
 
@@ -340,7 +332,7 @@ function renderEditorDefinition(
 		sharedOrchestrator.resetValue(editor.id, name);
 	}
 
-	Iris.Text([`Current: ${formatValue(definition.currentValue)}`]);
+	Iris.Text([`Current: ${sharedOrchestrator.getFormattedDefinitionValue(editor.id, name)}`]);
 	Iris.Separator();
 	Iris.PopId(`${editor.id}:${name}`);
 }
@@ -407,6 +399,7 @@ function ensureReplicatedClientEditorListenerInstalled(): void {
 	}
 
 	replicatedClientListenerInstalled = true;
+	// oxlint-disable-next-line small-rules/no-recursive -- mirror port registers hotkeys lazily, not synchronously
 	sharedOrchestrator.installReplicatedMirrorSync(createMirrorPort());
 }
 
