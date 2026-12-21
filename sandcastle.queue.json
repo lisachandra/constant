@@ -1,31 +1,13 @@
 {
 	"sequences": [
 		{
-			"issues": [
-				"13",
-				"14",
-				"15",
-				"19",
-				"21",
-				"23"
-			],
+			"issues": ["13", "14", "15", "19", "21", "23"],
 			"name": "constant-hardening",
 			"notes": "Frontier work filed by the 2026-12-08 security/architecture scan. All three are unblocked and independent of the deepening chain.",
 			"title": "Constant hardening (2026-12-08)"
 		},
 		{
-			"issues": [
-				"4",
-				"11",
-				"16",
-				"17",
-				"18",
-				"5",
-				"6",
-				"7",
-				"8",
-				"12"
-			],
+			"issues": ["4", "11", "16", "17", "18", "5", "6", "7", "8", "12"],
 			"name": "constant-deepening",
 			"notes": "The five deepening slices from the 2026-09-03 review, with the findings that depend on their seams placed immediately after the slice that creates them: #11 and editor performance tickets #16-#18 after #4 (editor seams), #12 after #8 (persistence seam).",
 			"title": "Deepen constant architecture"
