@@ -289,6 +289,42 @@ describe("constant replication", () => {
 			editorRemote.Destroy();
 		});
 
+		it("should deny updates by default when canEdit is omitted", () => {
+			expect.hasAssertions();
+
+			const store = new Constant("game.DefaultDeny", {
+				persistPath: "src/client/constants.json",
+				scope: "client",
+			}).add("WALK_SPEED", 16);
+			const server = createConstantReplicationServer(store, {
+				syncOnPlayerAdded: false,
+			});
+			let receivedCount = 0;
+			const connection = constantRemote.OnClientEvent.Connect(() => {
+				receivedCount++;
+			});
+
+			constantRemote.FireServer(
+				createConstantUpdatePayload(
+					"client",
+					"WALK_SPEED",
+					24,
+					16,
+					"game.DefaultDeny",
+					"src/client/constants.json",
+				),
+			);
+			task.wait(0.1);
+
+			expect(store.build().WALK_SPEED).toBe(16);
+			expect(receivedCount).toBe(0);
+
+			server.disconnect();
+			connection.Disconnect();
+			constantRemote.Destroy();
+			editorRemote.Destroy();
+		});
+
 		it("should approves updates when canEdit returns true", () => {
 			expect.hasAssertions();
 
@@ -1163,6 +1199,38 @@ describe("constant replication", () => {
 
 			expect(permissionCalls).toBe(0);
 
+			mockServices.RunService.IsServer.mockRestore();
+		});
+
+		it("should deny automatic relay updates by default when canEdit is omitted", () => {
+			expect.hasAssertions();
+
+			mockServices.RunService.IsServer.mockReturnValue(true);
+			configureAutomaticConstantReplication({ canRegister: () => true });
+			let updates = 0;
+			const connection = constantRemote.OnClientEvent.Connect(() => {
+				updates++;
+			});
+			const player = constantRemote.player;
+			constantRemote.FireServerFrom(player, createClientRegistration("denied-default"));
+
+			expect(updates).toBe(1);
+
+			constantRemote.FireServerFrom(
+				player,
+				createConstantUpdatePayload(
+					"client",
+					"SPEED",
+					99,
+					16,
+					"denied-default",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(updates).toBe(1);
+
+			connection.Disconnect();
 			mockServices.RunService.IsServer.mockRestore();
 		});
 
