@@ -15,6 +15,7 @@ import type {
 } from "./types";
 
 export class ConstantStore<T extends object = object> {
+	private readonly definitionNames = new Array<string>();
 	private readonly definitions = new Map<string, ConstantDefinition>();
 	private readonly listeners = new Set<() => void>();
 	private readonly liveOverrides = new Map<string, SupportedPrimitive>();
@@ -37,6 +38,7 @@ export class ConstantStore<T extends object = object> {
 
 		const definition = this.createDefinition(name, defaultValue);
 		this.definitions.set(name, definition);
+		this.definitionNames.push(name);
 		this.values[name] = definition.currentValue;
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- builder adds K to T at the type level only
 		return this as unknown as ConstantStore<AddConstant<T, K, V>>;
@@ -56,6 +58,10 @@ export class ConstantStore<T extends object = object> {
 
 	public getDefinitions(): ReadonlyMap<string, ConstantDefinition> {
 		return this.definitions;
+	}
+
+	public getDefinitionNames(): ReadonlyArray<string> {
+		return this.definitionNames;
 	}
 
 	public getScope(): ConstantScope {

@@ -29,6 +29,22 @@ export {
 } from "./bridge";
 
 export {
+	createConstantEditorOrchestrator,
+	type ConstantEditorOrchestrator,
+	type EditorRegistration,
+	type RegisteredEditorView,
+	type ReplicatedClientMirror,
+	type ReplicatedClientMirrorPort,
+} from "./editorOrchestrator";
+export {
+	createValueWidgetCache,
+	type NumberWidgetOptions,
+	renderValueWidget,
+	syncValueWidget,
+	type ValueWidgetCache,
+	type ValueWidgetRenderer,
+} from "./editorValueWidgets";
+export {
 	applyReplicationUpdate,
 	type AutomaticConstantReplicationOptions,
 	configureAutomaticConstantReplication,

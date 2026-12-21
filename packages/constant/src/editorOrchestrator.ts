@@ -1,0 +1,387 @@
+import { createConstantUpdatePayload } from "./bridge";
+import {
+	createValueWidgetCache,
+	getNumberWidgetOptions,
+	renderValueWidget as renderEditorValueWidget,
+	syncValueWidget,
+} from "./editorValueWidgets";
+import type { ValueWidgetCache, ValueWidgetRenderer } from "./editorValueWidgets";
+import { createEditorId } from "./registration";
+import type { ConstantStore } from "./store";
+import type { ReplicatedEditorRegistrationPayload } from "./transport";
+import type {
+	ConstantDefinition,
+	ConstantEditorOptions,
+	SupportedPrimitive,
+} from "./types";
+
+export interface RegisteredEditorView {
+	readonly dirtyNames: ReadonlySet<string>;
+	readonly id: string;
+	readonly options: ConstantEditorOptions;
+	readonly path: string;
+	readonly store: ConstantStore;
+}
+
+export interface ReplicatedClientMirror {
+	dispose?(): void;
+	readonly options: ConstantEditorOptions;
+	readonly store: ConstantStore;
+}
+
+export interface ReplicatedClientMirrorPort {
+	createMirror(payload: ReplicatedEditorRegistrationPayload): ReplicatedClientMirror;
+	subscribe(
+		onRegistration: (payload: ReplicatedEditorRegistrationPayload) => void,
+	): () => void;
+}
+
+export interface EditorRegistration {
+	dispose(): void;
+	readonly editorId: string;
+}
+
+export interface ConstantEditorOrchestrator {
+	commitValue(editorId: string, name: string, value: SupportedPrimitive): void;
+	dispose(): void;
+	getEditors(): ReadonlyArray<RegisteredEditorView>;
+	hasEditors(): boolean;
+	installReplicatedMirrorSync(port: ReplicatedClientMirrorPort): () => void;
+	reapplyDefault(editorId: string, name: string): void;
+	reapplyDriftedDefaults(editorId: string): ReadonlyArray<string>;
+	registerEditor(
+		store: ConstantStore,
+		options?: ConstantEditorOptions,
+	): EditorRegistration;
+	renderValueWidget(
+		editorId: string,
+		name: string,
+		renderer: ValueWidgetRenderer,
+	): void;
+	resetValue(editorId: string, name: string): void;
+	saveAll(editorId: string): void;
+	saveValue(editorId: string, name: string): void;
+}
+
+interface EditorRecord {
+	readonly dirtyNames: Set<string>;
+	readonly id: string;
+	readonly options: ConstantEditorOptions;
+	readonly path: string;
+	readonly store: ConstantStore;
+	readonly view: RegisteredEditorView;
+	readonly widgetCache: ValueWidgetCache;
+}
+
+function createEditorRecord(
+	id: string,
+	store: ConstantStore,
+	options: ConstantEditorOptions,
+	path: string,
+): EditorRecord {
+	const dirtyNames = new Set<string>();
+	const record: EditorRecord = {
+		dirtyNames,
+		id,
+		options,
+		path,
+		store,
+		view: {
+			dirtyNames,
+			id,
+			options,
+			path,
+			store,
+		},
+		widgetCache: createValueWidgetCache(),
+	};
+	return record;
+}
+
+function requireDefinition(record: EditorRecord, name: string): ConstantDefinition {
+	const definition = record.store.getDefinitions().get(name);
+	if (definition === undefined) {
+		error(`Missing definition: ${name}`);
+	}
+
+	return definition;
+}
+
+function updateStoreValue<T extends object>(
+	store: ConstantStore<T>,
+	name: string,
+	value: SupportedPrimitive,
+): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic store
+	store.updateValue(
+		name as keyof T & string,
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- caller validated the definition kind
+		value as SupportedPrimitive & T[keyof T & string],
+	);
+}
+
+function resetStoreValue<T extends object>(store: ConstantStore<T>, name: string): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic store
+	store.resetValue(name as keyof T & string);
+}
+
+function reapplyStoreDefault<T extends object>(store: ConstantStore<T>, name: string): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- editor operates on a non-generic store
+	store.reapplyDefault(name as keyof T & string);
+}
+
+function emitPersist(record: EditorRecord, name: string, definition: ConstantDefinition): void {
+	record.options.onPersist?.(
+		createConstantUpdatePayload(
+			record.store.getScope(),
+			name,
+			definition.currentValue,
+			definition.defaultValue,
+			record.store.getSourcePath(),
+			record.store.getPersistPath(),
+		),
+	);
+}
+
+function getPersistMode(record: EditorRecord): "auto" | "manual" {
+	return record.options.persistMode ?? "manual";
+}
+
+function syncEditorWidget(record: EditorRecord, name: string, definition: ConstantDefinition): void {
+	syncValueWidget(`${record.id}:${name}`, definition, record.widgetCache);
+}
+
+function finalizeValue(record: EditorRecord, name: string): void {
+	const definition = requireDefinition(record, name);
+	if (getPersistMode(record) === "auto") {
+		emitPersist(record, name, definition);
+		record.dirtyNames.delete(name);
+	} else {
+		record.dirtyNames.add(name);
+	}
+
+	syncEditorWidget(record, name, definition);
+}
+
+export function createConstantEditorOrchestrator(): ConstantEditorOrchestrator {
+	const registeredEditors = new Map<string, EditorRecord>();
+	const replicatedClientEditors = new Map<string, ReplicatedClientMirror>();
+	const mirrorUnsubscribes = new Set<() => void>();
+
+	function requireRecord(editorId: string): EditorRecord {
+		const record = registeredEditors.get(editorId);
+		if (record === undefined) {
+			error(`Unknown editor: ${editorId}`);
+		}
+
+		return record;
+	}
+
+	function registerEditorRecord(record: EditorRecord): void {
+		registeredEditors.set(record.id, record);
+	}
+
+	function commitValue(editorId: string, name: string, value: SupportedPrimitive): void {
+		const record = requireRecord(editorId);
+		updateStoreValue(record.store, name, value);
+		finalizeValue(record, name);
+	}
+
+	function resetValue(editorId: string, name: string): void {
+		const record = requireRecord(editorId);
+		resetStoreValue(record.store, name);
+		record.dirtyNames.delete(name);
+		const definition = requireDefinition(record, name);
+		syncEditorWidget(record, name, definition);
+		if (getPersistMode(record) === "auto") {
+			emitPersist(record, name, definition);
+		}
+	}
+
+	function reapplyDefault(editorId: string, name: string): void {
+		const record = requireRecord(editorId);
+		reapplyStoreDefault(record.store, name);
+		finalizeValue(record, name);
+	}
+
+	function reapplyDriftedDefaults(editorId: string): ReadonlyArray<string> {
+		const record = requireRecord(editorId);
+		const reapplied = record.store.reapplyDriftedDefaults();
+		for (const name of reapplied) {
+			finalizeValue(record, name);
+		}
+
+		return reapplied;
+	}
+
+	function saveValue(editorId: string, name: string): void {
+		const record = requireRecord(editorId);
+		if (!record.dirtyNames.has(name)) {
+			return;
+		}
+
+		const definition = requireDefinition(record, name);
+		emitPersist(record, name, definition);
+		record.dirtyNames.delete(name);
+	}
+
+	function saveAll(editorId: string): void {
+		const record = requireRecord(editorId);
+		if (getPersistMode(record) !== "manual") {
+			return;
+		}
+
+		for (const name of record.store.getDefinitionNames()) {
+			if (!record.dirtyNames.has(name)) {
+				continue;
+			}
+
+			const definition = requireDefinition(record, name);
+			emitPersist(record, name, definition);
+			record.dirtyNames.delete(name);
+		}
+	}
+
+	function renderValueWidget(
+		editorId: string,
+		name: string,
+		renderer: ValueWidgetRenderer,
+	): void {
+		const record = requireRecord(editorId);
+		const definition = requireDefinition(record, name);
+		renderEditorValueWidget(
+			`${record.id}:${name}`,
+			definition,
+			record.widgetCache,
+			getNumberWidgetOptions(record.options),
+			renderer,
+			(value) => {
+				commitValue(editorId, name, value);
+			},
+		);
+	}
+
+	function registerEditor(
+		store: ConstantStore,
+		options: ConstantEditorOptions = {},
+	): EditorRegistration {
+		const editorId = createEditorId(
+			store.getScope(),
+			store.getPersistPath(),
+			store.getSourcePath(),
+		);
+		const resolvedStore = replicatedClientEditors.get(editorId)?.store ?? store;
+		const record = createEditorRecord(
+			editorId,
+			resolvedStore,
+			options,
+			store.getSourcePath(),
+		);
+		registerEditorRecord(record);
+		const mountedEditorIds = [editorId];
+
+		if (store.getScope() === "client") {
+			for (const [replicatedEditorId, replicatedEditor] of replicatedClientEditors) {
+				if (
+					replicatedEditor.store.getScope() !== "server" ||
+					registeredEditors.has(replicatedEditorId)
+				) {
+					continue;
+				}
+
+				const mirrorRecord = createEditorRecord(
+					replicatedEditorId,
+					replicatedEditor.store,
+					replicatedEditor.options,
+					replicatedEditor.store.getSourcePath(),
+				);
+				registerEditorRecord(mirrorRecord);
+				mountedEditorIds.push(replicatedEditorId);
+			}
+		}
+
+		return {
+			dispose() {
+				for (const mountedEditorId of mountedEditorIds) {
+					registeredEditors.delete(mountedEditorId);
+				}
+			},
+			editorId,
+		};
+	}
+
+	function installReplicatedMirrorSync(port: ReplicatedClientMirrorPort): () => void {
+		const unsubscribe = port.subscribe((payload) => {
+			if (replicatedClientEditors.has(payload.id)) {
+				return;
+			}
+
+			const mirror = port.createMirror(payload);
+			replicatedClientEditors.set(payload.id, mirror);
+		});
+		mirrorUnsubscribes.add(unsubscribe);
+
+		return () => {
+			mirrorUnsubscribes.delete(unsubscribe);
+			unsubscribe();
+		};
+	}
+
+	function dispose(): void {
+		for (const unsubscribe of mirrorUnsubscribes) {
+			unsubscribe();
+		}
+
+		mirrorUnsubscribes.clear();
+		for (const [, mirror] of replicatedClientEditors) {
+			mirror.dispose?.();
+		}
+
+		replicatedClientEditors.clear();
+		registeredEditors.clear();
+	}
+
+	return {
+		commitValue(editorId, name, value) {
+			commitValue(editorId, name, value);
+		},
+		dispose() {
+			dispose();
+		},
+		getEditors() {
+			const editors = new Array<RegisteredEditorView>();
+			for (const [, record] of registeredEditors) {
+				editors.push(record.view);
+			}
+
+			return editors;
+		},
+		hasEditors() {
+			return registeredEditors.size() > 0;
+		},
+		installReplicatedMirrorSync(port) {
+			return installReplicatedMirrorSync(port);
+		},
+		reapplyDefault(editorId, name) {
+			reapplyDefault(editorId, name);
+		},
+		reapplyDriftedDefaults(editorId) {
+			return reapplyDriftedDefaults(editorId);
+		},
+		registerEditor(store, options) {
+			return registerEditor(store, options);
+		},
+		renderValueWidget(editorId, name, renderer) {
+			renderValueWidget(editorId, name, renderer);
+		},
+		resetValue(editorId, name) {
+			resetValue(editorId, name);
+		},
+		saveAll(editorId) {
+			saveAll(editorId);
+		},
+		saveValue(editorId, name) {
+			saveValue(editorId, name);
+		},
+	};
+}
