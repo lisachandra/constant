@@ -1,4 +1,8 @@
-import { createConstantUpdatePayload } from "./bridge";
+import {
+	createBindableEventSink,
+	createConstantUpdatePayload,
+} from "@lisachandra/constant-protocol";
+
 import { bindConstantEditorHotkey, mountConstantEditor } from "./editor";
 import { registerConstantFacadeFactory, registerConstantStore } from "./facadeAccess";
 import {
@@ -17,7 +21,6 @@ import type {
 	ConstantReplicationServerHandle,
 } from "./replication";
 import { ConstantStore } from "./store";
-import { createBindableEventSink } from "./transport";
 import type {
 	AddConstant,
 	ConfiguredConstantModule,

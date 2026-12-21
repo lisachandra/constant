@@ -1,5 +1,9 @@
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
-import type { ConstantUpdatePayload, SerializedConstant } from "./types";
+import { deserializeConstant, inferKind } from "./serialize";
+import type {
+	ConstantUpdatePayload,
+	ReplicatedEditorRegistrationPayload,
+	SerializedConstant,
+} from "./types";
 
 const MAX_TEXT_LENGTH = 512;
 export const MAX_REGISTRATION_DEFINITIONS = 128;
@@ -42,6 +46,40 @@ function isDenseArray(value: object, length: number): boolean {
 	}
 
 	return count === length;
+}
+
+/**
+ * Type guard for {@link ConstantUpdatePayload} received over the transport.
+ *
+ * @param value - Value received from a BindableEvent or RemoteEvent.
+ * @returns `true` when the value has the payload shape.
+ */
+export function isConstantUpdatePayload(value: unknown): value is ConstantUpdatePayload {
+	if (!typeIs(value, "table")) {
+		return false;
+	}
+
+	const payload = value as Partial<ConstantUpdatePayload>;
+	return (
+		(payload.scope === "client" || payload.scope === "server") &&
+		typeIs(payload.name, "string") &&
+		typeIs(payload.sourcePath, "string") &&
+		"serializedValue" in payload &&
+		"serializedDefault" in payload &&
+		(payload.persistPath === undefined || typeIs(payload.persistPath, "string"))
+	);
+}
+
+/** Basic shape guard used by compatibility callers for editor registration messages. */
+export function isReplicatedEditorRegistrationPayload(
+	value: unknown,
+): value is ReplicatedEditorRegistrationPayload {
+	if (!typeIs(value, "table")) {
+		return false;
+	}
+
+	const payload = value as Partial<ReplicatedEditorRegistrationPayload>;
+	return payload.action === "register";
 }
 
 /** Validate the complete tagged value before constructors or JSON serialization can see it. */
@@ -139,7 +177,7 @@ export function isBoundedRegistration(
 			"definitions",
 		]) ||
 		payload.action !== "register" ||
-		payload.scope !== "client" ||
+		(payload.scope !== "client" && payload.scope !== "server") ||
 		!isBoundedText(payload.id) ||
 		!isBoundedText(payload.sourcePath) ||
 		!isBoundedText(payload.persistPath) ||
@@ -177,4 +215,42 @@ export function isBoundedRegistration(
 	}
 
 	return true;
+}
+
+function hasConsistentRegistrationDefinition(
+	definition: ReplicatedEditorRegistrationPayload["definitions"][number],
+): boolean {
+	const current = deserializeConstant(definition.serializedCurrent, undefined);
+	const fallback = deserializeConstant(definition.serializedDefault, undefined);
+	return (
+		inferKind(current) === inferKind(fallback) &&
+		(current !== undefined || definition.serializedCurrent === undefined) &&
+		(fallback !== undefined || definition.serializedDefault === undefined)
+	);
+}
+
+/** Parse and bound an update payload; malformed or extra-key values are rejected. */
+export function parseConstantUpdatePayload(value: unknown): undefined | ConstantUpdatePayload {
+	if (!isConstantUpdatePayload(value) || !isBoundedConstantUpdate(value)) {
+		return undefined;
+	}
+
+	return value;
+}
+
+/** Parse, bound, and kind-check a registration payload before any authorization callback. */
+export function parseConstantRegistrationPayload(
+	value: unknown,
+): undefined | ReplicatedEditorRegistrationPayload {
+	if (!isBoundedRegistration(value)) {
+		return undefined;
+	}
+
+	for (const definition of value.definitions) {
+		if (!hasConsistentRegistrationDefinition(definition)) {
+			return undefined;
+		}
+	}
+
+	return value;
 }

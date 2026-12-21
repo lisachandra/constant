@@ -1,7 +1,16 @@
+import {
+	createBindableEventSink,
+	createConstantUpdatePayload,
+	serializeConstant,
+} from "@lisachandra/constant-protocol";
+import type {
+	ConstantUpdatePayload,
+	ConstantUpdateSink,
+	ReplicatedEditorDefinitionPayload,
+	ReplicatedEditorRegistrationPayload,
+} from "@lisachandra/constant-protocol";
 import { Players } from "@rbxts/services";
 
-import { createConstantUpdatePayload } from "./bridge";
-import type { ConstantUpdateSink } from "./bridge";
 import type { Constant } from "./facade";
 import { isConstantServerRuntime, isConstantStudioRuntime } from "./facadeGuards";
 import { createEditorId } from "./registration";
@@ -19,13 +28,6 @@ import type {
 	ReplicationClientTransport,
 	ReplicationServerTransport,
 } from "./replicationTransport";
-import { serializeConstant } from "./serialize";
-import { createBindableEventSink } from "./transport";
-import type {
-	ReplicatedEditorDefinitionPayload,
-	ReplicatedEditorRegistrationPayload,
-} from "./transport";
-import type { ConstantUpdatePayload } from "./types";
 
 export interface ConstantReplicatedEditorOptions {
 	keyCode?: Enum.KeyCode;

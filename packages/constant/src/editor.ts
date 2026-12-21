@@ -1,3 +1,6 @@
+import { createReplicationClientTransport } from "@lisachandra/constant-protocol";
+import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant-protocol";
+
 import Iris = require("@rbxts/iris");
 import { UserInputService } from "@rbxts/services";
 
@@ -17,11 +20,6 @@ import { isConstantClientRuntime, isConstantStudioRuntime } from "./facadeGuards
 import { createStoreFromRegistration } from "./registration";
 import { createConstantReplicationClient } from "./replication";
 import { normalizeSearchQuery } from "./search";
-import {
-	getOrCreateReplicatedEditorEvent,
-	isReplicatedEditorRegistrationPayload,
-} from "./transport";
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type {
 	ConstantDefinition,
 	ConstantEditorOptions,
@@ -379,19 +377,10 @@ function createMirrorPort(): ReplicatedClientMirrorPort {
 			};
 		},
 		subscribe(onRegistration) {
-			const connection = getOrCreateReplicatedEditorEvent().OnClientEvent.Connect(
-				(payload) => {
-					if (!isReplicatedEditorRegistrationPayload(payload)) {
-						return;
-					}
-
-					onRegistration(payload);
-				},
-			);
-
-			return () => {
-				connection.Disconnect();
-			};
+			const transport = createReplicationClientTransport();
+			return transport.registrations.subscribe((payload) => {
+				onRegistration(payload);
+			});
 		},
 	};
 }

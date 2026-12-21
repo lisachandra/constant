@@ -1,26 +1,24 @@
 import type {
+	ConstantPersistMode,
 	ConstantScope,
 	ConstantUpdatePayload,
 	PersistedConstantFile,
+	PrimitiveKind,
+	SupportedPrimitive,
 } from "@lisachandra/constant-protocol";
 
 export type {
+	ConstantPersistMode,
 	ConstantScope,
 	ConstantUpdatePayload,
 	PersistedConstantFile,
 	PersistedConstantGroup,
+	PrimitiveKind,
+	ReplicatedEditorDefinitionPayload,
+	ReplicatedEditorRegistrationPayload,
 	SerializedConstant,
+	SupportedPrimitive,
 } from "@lisachandra/constant-protocol";
-
-export type SupportedPrimitive =
-	| number
-	| string
-	| Color3
-	| CFrame
-	| boolean
-	| Vector3
-	| EnumItem
-	| undefined;
 
 export type Widen<T> = T extends number
 	? number
@@ -45,16 +43,6 @@ export type AddConstant<T, K extends string, V extends SupportedPrimitive> = Rea
 > &
 	T;
 
-export type PrimitiveKind =
-	| "number"
-	| "string"
-	| "Color3"
-	| "CFrame"
-	| "boolean"
-	| "Vector3"
-	| "EnumItem"
-	| "undefined";
-
 export type ConfiguredConstantModule = PersistedConstantFile;
 
 export type ConstantReplicationRequest = ConstantUpdatePayload;
@@ -71,8 +59,6 @@ export interface ConstantDefinition<V extends SupportedPrimitive = SupportedPrim
 	readonly persistedValue?: V;
 	readonly scope: ConstantScope;
 }
-
-export type ConstantPersistMode = "auto" | "manual";
 
 export interface ConstantEditorOptions {
 	allowEditing?: boolean;

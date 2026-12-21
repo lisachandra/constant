@@ -1,4 +1,8 @@
-import { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
+import {
+	createBindableUpdateTransport,
+	getOrCreateBindableTransportEvent,
+	parseConstantUpdatePayload,
+} from "@lisachandra/constant-protocol";
 import type { ConstantUpdatePayload } from "@lisachandra/constant-protocol";
 
 export {
@@ -25,11 +29,6 @@ export {
 	createConstantPluginPersistenceService,
 } from "./service";
 export {
-	connectPluginTransport,
-	CONSTANT_TRANSPORT_EVENT_NAME,
-	getPluginTransportEvent as getOrCreatePluginTransportEvent,
-} from "./transport";
-export {
 	buildIoServeUrl,
 	buildIoServeWriteUrl,
 	type ConstantIoServeWriteRequest,
@@ -37,7 +36,7 @@ export {
 	createIoServeWriter,
 	encodePersistedConstantFile,
 } from "./writer";
-export { isConstantUpdatePayload as isConstantPluginUpdateRequest } from "@lisachandra/constant-protocol";
+export { CONSTANT_TRANSPORT_EVENT_NAME } from "@lisachandra/constant-protocol";
 
 export type ConstantPluginUpdateRequest = ConstantUpdatePayload;
 
@@ -45,12 +44,43 @@ export interface ConstantPluginBridge {
 	forwardUpdate(request: ConstantPluginUpdateRequest): void;
 }
 
+export function isConstantPluginUpdateRequest(
+	value: unknown,
+): value is ConstantPluginUpdateRequest {
+	return parseConstantUpdatePayload(value) !== undefined;
+}
+
+export function getOrCreatePluginTransportEvent(parent?: Instance): BindableEvent {
+	return getOrCreateBindableTransportEvent(parent);
+}
+
+export function connectPluginTransport(
+	callback: (request: ConstantPluginUpdateRequest) => void,
+	event?: BindableEvent,
+): RBXScriptConnection {
+	const unsubscribe = createBindableUpdateTransport(event).subscribe((request) => {
+		callback(request);
+	});
+	const connection: RBXScriptConnection = {
+		Connected: true,
+		Disconnect() {
+			if (!connection.Connected) {
+				return;
+			}
+
+			connection.Connected = false;
+			unsubscribe();
+		},
+	};
+	return connection;
+}
+
 export function createPluginBridge(
 	forwardUpdate: (request: ConstantPluginUpdateRequest) => void,
 ): ConstantPluginBridge {
 	return {
 		forwardUpdate(request) {
-			if (!isConstantUpdatePayload(request)) {
+			if (!isConstantPluginUpdateRequest(request)) {
 				error("Invalid constant plugin update request");
 			}
 

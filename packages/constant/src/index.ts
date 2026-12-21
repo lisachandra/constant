@@ -1,10 +1,4 @@
 export {
-	createConstantUpdatePayload,
-	createMemoryUpdateSink,
-	publishConstantUpdate,
-} from "./bridge";
-
-export {
 	type ConstantEditorOrchestrator,
 	createConstantEditorOrchestrator,
 	createEditorGroupRenderPlan,
@@ -23,6 +17,7 @@ export {
 	type ReplicatedClientMirror,
 	type ReplicatedClientMirrorPort,
 } from "./editorOrchestrator";
+
 export {
 	createValueWidgetCache,
 	type NumberWidgetOptions,
@@ -61,18 +56,17 @@ export {
 	rankEditorGroups,
 } from "./search";
 export {
-	deserializeConstant,
-	formatValue,
-	inferKind,
-	serializeConstant,
-	serializedEquals,
-	tryReadSerializedValue,
-} from "./serialize";
-export {
 	connectBindableTransport,
+	CONSTANT_EDITOR_EVENT_NAME,
 	CONSTANT_REPLICATION_EVENT_NAME,
 	CONSTANT_TRANSPORT_EVENT_NAME,
+	type ConstantReplicationTransport,
+	type ConstantTransport,
 	createBindableEventSink,
+	createBindableUpdateTransport,
+	createMemoryUpdateTransport,
+	createReplicationClientTransport,
+	createReplicationServerTransport,
 	getOrCreateReplicatedEditorEvent,
 	getOrCreateReplicationEvent,
 	getOrCreateTransportEvent,
@@ -90,8 +84,33 @@ export type {
 	PersistedConstantFile,
 	PersistedConstantGroup,
 	PrimitiveKind,
+	ReplicatedEditorDefinitionPayload,
+	ReplicatedEditorRegistrationPayload,
 	SerializedConstant,
 	SupportedPrimitive,
 } from "./types";
+export {
+	type ConstantUpdateSink,
+	createConstantUpdatePayload,
+	createMemoryUpdateSink,
+	publishConstantUpdate,
+} from "@lisachandra/constant-protocol";
+export {
+	deserializeConstant,
+	formatValue,
+	inferKind,
+	serializeConstant,
+	serializedEquals,
+	tryReadSerializedValue,
+} from "@lisachandra/constant-protocol";
 
-export { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
+export {
+	isBoundedConstantUpdate,
+	isBoundedRegistration,
+	isBoundedSerializedConstant,
+	isConstantUpdatePayload,
+	isReplicatedEditorRegistrationPayload,
+	MAX_REGISTRATION_DEFINITIONS,
+	parseConstantRegistrationPayload,
+	parseConstantUpdatePayload,
+} from "@lisachandra/constant-protocol";

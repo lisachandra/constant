@@ -1,6 +1,11 @@
-import { getOrCreateReplicatedEditorEvent, getOrCreateReplicationEvent } from "./transport";
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
-import type { ConstantUpdatePayload } from "./types";
+import {
+	createReplicationClientTransport as createProtocolClientTransport,
+	createReplicationServerTransport as createProtocolServerTransport,
+} from "@lisachandra/constant-protocol";
+import type {
+	ConstantUpdatePayload,
+	ReplicatedEditorRegistrationPayload,
+} from "@lisachandra/constant-protocol";
 
 export interface ReplicationServerTransport {
 	onRequest(handler: (player: Player, payload: unknown) => void): () => void;
@@ -15,52 +20,54 @@ export interface ReplicationClientTransport {
 }
 
 export function createReplicationServerTransport(): ReplicationServerTransport {
-	const requestEvent = getOrCreateReplicationEvent();
-	const editorEvent = getOrCreateReplicatedEditorEvent();
+	const transport = createProtocolServerTransport();
 	return {
 		onRequest(handler) {
-			const connection = requestEvent.OnServerEvent.Connect((player, payload) => {
-				handler(player, payload);
+			const unsubscribeUpdates = transport.updates.subscribe((message, sender) => {
+				if (sender !== undefined) {
+					handler(sender, message);
+				}
 			});
+			const unsubscribeRegistrations = transport.registrations.subscribe(
+				(message, sender) => {
+					if (sender !== undefined) {
+						handler(sender, message);
+					}
+				},
+			);
+			let active = true;
 			return () => {
-				connection.Disconnect();
+				if (!active) {
+					return;
+				}
+
+				active = false;
+				unsubscribeUpdates();
+				unsubscribeRegistrations();
 			};
 		},
 		sendRegistration(payload, player) {
-			if (player !== undefined) {
-				editorEvent.FireClient(player, payload);
-				return;
-			}
-
-			editorEvent.FireAllClients(payload);
+			transport.registrations.publish(payload, player);
 		},
 		sendUpdate(payload, player) {
-			if (player !== undefined) {
-				requestEvent.FireClient(player, payload);
-				return;
-			}
-
-			requestEvent.FireAllClients(payload);
+			transport.updates.publish(payload, player);
 		},
 	};
 }
 
 export function createReplicationClientTransport(): ReplicationClientTransport {
-	const replicationEvent = getOrCreateReplicationEvent();
+	const transport = createProtocolClientTransport();
 	return {
 		onUpdate(handler) {
-			const connection = replicationEvent.OnClientEvent.Connect((payload) => {
-				handler(payload);
+			return transport.updates.subscribe((message) => {
+				handler(message);
 			});
-			return () => {
-				connection.Disconnect();
-			};
 		},
 		sendRegistration(payload) {
-			replicationEvent.FireServer(payload);
+			transport.registrations.publish(payload);
 		},
 		sendRequest(payload) {
-			replicationEvent.FireServer(payload);
+			transport.updates.publish(payload);
 		},
 	};
 }

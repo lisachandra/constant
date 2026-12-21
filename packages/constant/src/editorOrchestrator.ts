@@ -1,4 +1,6 @@
-import { createConstantUpdatePayload } from "./bridge";
+import { createConstantUpdatePayload } from "@lisachandra/constant-protocol";
+import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant-protocol";
+
 import {
 	createValueWidgetCache,
 	getNumberWidgetOptions,
@@ -13,7 +15,6 @@ import { createEditorId } from "./registration";
 import { createEditorSearchCache, getEditorSourceLabel, rankEditorGroups } from "./search";
 import type { EditorSearchCache, EditorSearchResult } from "./search";
 import type { ConstantStore } from "./store";
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type {
 	ConstantDefinition,
 	ConstantEditorOptions,

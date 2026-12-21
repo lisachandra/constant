@@ -4,7 +4,8 @@ Strongly-typed, chainable runtime constants for `roblox-ts` with Studio live edi
 
 ## Packages
 
-- `@lisachandra/constant` — runtime constants, serialization, Iris editor, transport helpers, remote replication
+- `@lisachandra/constant` — runtime constants, Iris editor, remote replication, compatibility re-exports
+- `@lisachandra/constant-protocol` — shared wire types, serialization, validation, and transport adapters
 - `@lisachandra/plugin` — Studio bridge, persistence coordinator, `io-serve` writers
 - `@lisachandra/test-constant` — runtime test place and example wiring
 - `@lisachandra/test-plugin` — plugin-side tests and bootstrap wiring
@@ -272,11 +273,20 @@ stops retries even when its value fails validation, while that invalid value is 
 `ConstantReplicationServer` and `ConstantReplicationClient` adapters; the `...Handle` names remain
 type aliases.
 
+`@lisachandra/constant-protocol` owns the wire payload types, serialization, bounded validation,
+event discovery, and the `ConstantTransport` publish/subscribe seam. Use
+`createMemoryUpdateTransport()` for headless in-process traffic, `createBindableUpdateTransport()`
+for the shared `ReplicatedStorage/Constant` persist channel, or
+`createReplicationServerTransport()`/`createReplicationClientTransport()` for Studio update and
+registration traffic. Compatibility helpers such as `createBindableEventSink`,
+`connectBindableTransport`, `createConstantUpdatePayload`, and the plugin transport exports remain
+available over those adapters.
+
 ## Plugin pipeline
 
 The plugin package provides these layers:
 
-- `transport.ts` — receive runtime payloads
+- `@lisachandra/constant-protocol` bindable transport — receive validated runtime payloads
 - `persistence.ts` — apply sourcePath-nested updates and map scope to JSON path
 - `service.ts` — keep per-scope snapshots in memory
 - `coordinator.ts` — subscribe, accumulate, debounce, flush

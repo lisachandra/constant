@@ -1,24 +1,24 @@
-import { isConstantUpdatePayload } from "@lisachandra/constant-protocol";
+import {
+	createConstantUpdatePayload,
+	deserializeConstant,
+	inferKind,
+	parseConstantRegistrationPayload,
+	parseConstantUpdatePayload,
+	serializeConstant,
+	serializedEquals,
+	tryReadSerializedValue,
+} from "@lisachandra/constant-protocol";
+import type {
+	ConstantUpdatePayload,
+	ReplicatedEditorRegistrationPayload,
+	SerializedConstant,
+} from "@lisachandra/constant-protocol";
 
-import { createConstantUpdatePayload } from "./bridge";
 import type { Constant } from "./facade";
 import { getConstantStore, wrapConstantStore } from "./facadeAccess";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import type { ConstantReplicatedEditorOptions } from "./replication";
-import { isBoundedConstantUpdate, isBoundedRegistration } from "./replicationValidation";
-import {
-	deserializeConstant,
-	inferKind,
-	serializeConstant,
-	serializedEquals,
-	tryReadSerializedValue,
-} from "./serialize";
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
-import type {
-	ConstantDefinition,
-	ConstantUpdatePayload,
-	SerializedConstant,
-} from "./types";
+import type { ConstantDefinition } from "./types";
 
 export interface ReplicationPolicy {
 	readonly canEdit?: (
@@ -60,18 +60,14 @@ export function getReplicationStoreKey(sourcePath: string, persistPath?: string)
 }
 
 export function parseReplicationMessage(value: unknown): undefined | ReplicationMessage {
-	if (isBoundedRegistration(value)) {
-		for (const definition of value.definitions) {
-			if (!hasConsistentRegistrationDefinition(definition)) {
-				return undefined;
-			}
-		}
-
-		return { kind: "registration", payload: value };
+	const registration = parseConstantRegistrationPayload(value);
+	if (registration !== undefined) {
+		return { kind: "registration", payload: registration };
 	}
 
-	if (isConstantUpdatePayload(value) && isBoundedConstantUpdate(value)) {
-		return { kind: "update", payload: value };
+	const update = parseConstantUpdatePayload(value);
+	if (update !== undefined) {
+		return { kind: "update", payload: update };
 	}
 
 	return undefined;
@@ -94,18 +90,6 @@ function canApplySerializedValue(
 	return (
 		inferKind(nextValue) === definition.kind &&
 		serializedEquals(serializeConstant(nextValue), normalized)
-	);
-}
-
-function hasConsistentRegistrationDefinition(
-	definition: ReplicatedEditorRegistrationPayload["definitions"][number],
-): boolean {
-	const current = deserializeConstant(definition.serializedCurrent, undefined);
-	const fallback = deserializeConstant(definition.serializedDefault, undefined);
-	return (
-		inferKind(current) === inferKind(fallback) &&
-		(current !== undefined || definition.serializedCurrent === undefined) &&
-		(fallback !== undefined || definition.serializedDefault === undefined)
 	);
 }
 
@@ -179,6 +163,10 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 	}
 
 	const registration = message.payload;
+	if (registration.scope !== "client") {
+		return { allowed: false, identityMatches: true };
+	}
+
 	if (
 		registration.id !==
 		createEditorId(registration.scope, registration.persistPath, registration.sourcePath)

@@ -1,3 +1,5 @@
+import { createBindableUpdateTransport } from "@lisachandra/constant-protocol";
+
 import type { ConstantScope, PersistedConstantFile } from "./persistence";
 import { createConstantPluginPersistenceService } from "./service";
 import type {
@@ -5,7 +7,6 @@ import type {
 	ConstantPersistenceWriter,
 	ConstantPluginPersistenceService,
 } from "./service";
-import { connectPluginTransport } from "./transport";
 
 export interface ConstantPluginCoordinator {
 	disconnect(): void;
@@ -52,16 +53,17 @@ export function createConstantPluginCoordinator(
 		});
 	};
 
-	const connection = connectPluginTransport((request) => {
+	const transport = createBindableUpdateTransport(options.event);
+	const unsubscribe = transport.subscribe((request) => {
 		service.receiveUpdate(request);
 		if (autoFlush) {
 			scheduleFlush(request.scope);
 		}
-	}, options.event);
+	});
 
 	return {
 		disconnect() {
-			connection.Disconnect();
+			unsubscribe();
 		},
 		flushAll() {
 			service.flushAll();
