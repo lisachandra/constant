@@ -18,7 +18,7 @@ catalog:
     "@isentinel/jest-roblox": https://github.com/lisachandra/jest-roblox-cli/releases/download/v0.4.12-fork.1/isentinel-jest-roblox-0.4.12-fork.1.tgz
     "@isentinel/tsconfig": 1.2.0
     "@lisachandra/core": 0.1.1
-    "@lisachandra/sandcastle": 2.0.0
+    "@lisachandra/sandcastle": 3.0.0
     "@lisachandra/test": 0.1.0
     "@lisachandra/types": 0.1.1
     "@rbxts/compiler-types": latest
@@ -57,7 +57,7 @@ ignoreWorkspaceRootCheck: true
 
 minimumReleaseAgeExclude:
     - "@isentinel/eslint-config@6.0.0-beta.11"
-    - "@lisachandra/sandcastle@2.0.0"
+    - "@lisachandra/sandcastle@2.0.0 || 3.0.0"
     - "@lisachandra/types@0.1.0 || 0.1.1"
 
 onlyBuiltDependencies:

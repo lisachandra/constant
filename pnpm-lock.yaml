@@ -58,8 +58,8 @@ catalogs:
       specifier: 0.1.1
       version: 0.1.1
     '@lisachandra/sandcastle':
-      specifier: 2.0.0
-      version: 2.0.0
+      specifier: 3.0.0
+      version: 3.0.0
     '@lisachandra/test':
       specifier: 0.1.0
       version: 0.1.0
@@ -185,7 +185,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/sandcastle':
         specifier: 'catalog:'
-        version: 2.0.0
+        version: 3.0.0
       '@lisachandra/types':
         specifier: 'catalog:'
         version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
@@ -1386,8 +1386,8 @@ packages:
       '@rbxts/validate-tree': '*'
       type-fest: '*'
 
-  '@lisachandra/sandcastle@2.0.0':
-    resolution: {integrity: sha512-ARBUJo/YbKYw63WGUJ8CnX7K0oDiTGFENFkE23+XWxdC5Ovi3Y/d774Q//QQ2caVhKvXV3DX/A9Kl0rp/jnRMw==}
+  '@lisachandra/sandcastle@3.0.0':
+    resolution: {integrity: sha512-R8JjUbiFFhgiWFzl7Rtbo1MTcYyHD7lDKkUr3PFtH/Mo/eeO+DgYRiRccAuyHz1BhcoASGIPsunv+RNI2p+K5A==}
     engines: {node: '>=20.12'}
     hasBin: true
 
@@ -6437,7 +6437,7 @@ snapshots:
       '@rbxts/validate-tree': 2.0.2
       type-fest: 5.8.0
 
-  '@lisachandra/sandcastle@2.0.0':
+  '@lisachandra/sandcastle@3.0.0':
     dependencies:
       '@ai-hero/sandcastle': 0.10.0
       jiti: 2.6.1
