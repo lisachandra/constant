@@ -1,36 +1,31 @@
-import { isConstantUpdatePayload as isReplicationPayload } from "@lisachandra/constant-protocol";
 import { Players } from "@rbxts/services";
 
 import { createConstantUpdatePayload } from "./bridge";
 import type { ConstantUpdateSink } from "./bridge";
 import type { Constant } from "./facade";
-import { getConstantStore, wrapConstantStore } from "./facadeAccess";
 import { isConstantServerRuntime, isConstantStudioRuntime } from "./facadeGuards";
-import { createEditorId, createStoreFromRegistration } from "./registration";
-import { isBoundedConstantUpdate, isBoundedRegistration } from "./replicationValidation";
+import { createEditorId } from "./registration";
 import {
-	deserializeConstant,
-	inferKind,
-	serializeConstant,
-	serializedEquals,
-	tryReadSerializedValue,
-} from "./serialize";
-import type { ConstantStore } from "./store";
+	admitReplicationMessage,
+	getReplicationStoreKey,
+	parseReplicationMessage,
+} from "./replicationAdmission";
+import type { ReplicationAdmission, ReplicationPolicy } from "./replicationAdmission";
 import {
-	createBindableEventSink,
-	getOrCreateReplicatedEditorEvent,
-	getOrCreateReplicationEvent,
-} from "./transport";
+	createReplicationClientTransport,
+	createReplicationServerTransport,
+} from "./replicationTransport";
+import type {
+	ReplicationClientTransport,
+	ReplicationServerTransport,
+} from "./replicationTransport";
+import { serializeConstant } from "./serialize";
+import { createBindableEventSink } from "./transport";
 import type {
 	ReplicatedEditorDefinitionPayload,
 	ReplicatedEditorRegistrationPayload,
 } from "./transport";
-import type {
-	ConstantDefinition,
-	ConstantUpdatePayload,
-	SerializedConstant,
-	SupportedPrimitive,
-} from "./types";
+import type { ConstantUpdatePayload } from "./types";
 
 export interface ConstantReplicatedEditorOptions {
 	keyCode?: Enum.KeyCode;
@@ -38,29 +33,11 @@ export interface ConstantReplicatedEditorOptions {
 }
 
 export interface AutomaticConstantReplicationOptions {
+	/** Authorization for a validated update; called once after the target facade is resolved. */
 	canEdit?: (player: Player, request: ConstantReplicationRequest, constant?: Constant) => boolean;
 	/** Explicit permission to accept a client-authored group; omitted means deny. */
 	canRegister?: (player: Player, registration: ReplicatedEditorRegistrationPayload) => boolean;
 	editor?: ConstantReplicatedEditorOptions;
-}
-
-let automaticConstantReplicationOptions: AutomaticConstantReplicationOptions = {};
-let automaticClientReplicationConnection: undefined | RBXScriptConnection;
-const automaticClientStores = new Map<Player, Map<string, ConstantStore>>();
-const automaticClientOwners = new Map<string, Player>();
-let automaticPlayerRemovingConnection: undefined | RBXScriptConnection;
-const requestBudgets = new Map<Player, { count: number; start: number }>();
-
-function admitRequest(player: Player, budgets = requestBudgets): boolean {
-	const now = os.clock();
-	let budget = budgets.get(player);
-	if (!budget || now - budget.start >= 1) {
-		budget = { count: 0, start: now };
-		budgets.set(player, budget);
-	}
-
-	budget.count++;
-	return budget.count <= 30;
 }
 
 export type ConstantReplicationRequest = ConstantUpdatePayload;
@@ -81,228 +58,281 @@ export interface ConstantReplicationServerOptions<T extends object = object> {
 	syncOnPlayerAdded?: boolean;
 }
 
-export function configureAutomaticConstantReplication(
-	options: AutomaticConstantReplicationOptions = {},
-): void {
-	automaticConstantReplicationOptions = options;
-	automaticClientStores.clear();
-	automaticClientOwners.clear();
-	requestBudgets.clear();
-	ensureAutomaticClientReplicationRelay();
-}
-
-function getAutomaticCanEdit(
-	player: Player,
-	request: ConstantReplicationRequest,
-	constant?: Constant,
-): boolean {
-	return automaticConstantReplicationOptions.canEdit?.(player, request, constant) ?? false;
-}
-
-function isReplicationBootstrapPayload(
-	value: unknown,
-): value is ReplicatedEditorRegistrationPayload {
-	return isBoundedRegistration(value);
-}
-
-function publishConstantSnapshot<T extends object>(constant: Constant<T>): void {
-	const sink = createBindableEventSink();
-	for (const [name, definition] of constant.getDefinitions()) {
-		sink.publish(
-			createConstantUpdatePayload(
-				constant.getScope(),
-				name,
-				definition.currentValue,
-				definition.defaultValue,
-				constant.getSourcePath(),
-				constant.getPersistPath(),
-			),
-		);
-	}
-}
-
-function getStoreKey(sourcePath: string, persistPath?: string): string {
-	return `${(persistPath ?? "").size()}:${persistPath ?? ""}${sourcePath}`;
-}
-
-function ensureAutomaticClientReplicationRelay(): void {
-	automaticClientReplicationConnection?.Disconnect();
-	automaticClientReplicationConnection = undefined;
-	automaticPlayerRemovingConnection?.Disconnect();
-	automaticPlayerRemovingConnection = undefined;
-	if (!isConstantServerRuntime() || !isConstantStudioRuntime()) {
-		return;
-	}
-
-	const requestEvent = getOrCreateReplicationEvent();
-	const updateEvent = getOrCreateReplicationEvent();
-	const editorEvent = getOrCreateReplicatedEditorEvent();
-	const persistSink = createBindableEventSink();
-	automaticPlayerRemovingConnection = Players.PlayerRemoving.Connect((player) => {
-		for (const [key] of automaticClientStores.get(player) ?? new Map<string, ConstantStore>()) {
-			automaticClientOwners.delete(key);
-		}
-
-		automaticClientStores.delete(player);
-		requestBudgets.delete(player);
-	});
-	automaticClientReplicationConnection = requestEvent.OnServerEvent.Connect((player, payload) => {
-		if (!admitRequest(player)) {
-			return;
-		}
-
-		if (isReplicationBootstrapPayload(payload)) {
-			if (!(automaticConstantReplicationOptions.canRegister?.(player, payload) ?? false)) {
-				return;
-			}
-
-			if (
-				payload.id !==
-				createEditorId(payload.scope, payload.persistPath, payload.sourcePath)
-			) {
-				return;
-			}
-
-			for (const definition of payload.definitions) {
-				const current = deserializeConstant(definition.serializedCurrent, undefined);
-				const fallback = deserializeConstant(definition.serializedDefault, undefined);
-				if (
-					inferKind(current) !== inferKind(fallback) ||
-					(current === undefined && definition.serializedCurrent !== undefined) ||
-					(fallback === undefined && definition.serializedDefault !== undefined)
-				) {
-					return;
-				}
-			}
-
-			const key = getStoreKey(payload.sourcePath, payload.persistPath);
-			const stores = automaticClientStores.get(player) ?? new Map<string, ConstantStore>();
-			if (automaticClientOwners.has(key) || stores.size() >= 32) {
-				return;
-			}
-
-			const mirroredStore = createStoreFromRegistration(payload);
-			stores.set(key, mirroredStore);
-			automaticClientStores.set(player, stores);
-			automaticClientOwners.set(key, player);
-			const mirroredConstant = wrapConstantStore(mirroredStore);
-			editorEvent.FireAllClients(payload);
-			publishConstantSnapshot(mirroredConstant);
-			for (const [name, definition] of mirroredConstant.getDefinitions()) {
-				updateEvent.FireAllClients(
-					createConstantUpdatePayload(
-						mirroredConstant.getScope(),
-						name,
-						definition.currentValue,
-						definition.defaultValue,
-						mirroredConstant.getSourcePath(),
-						mirroredConstant.getPersistPath(),
-					),
-				);
-			}
-
-			return;
-		}
-
-		if (!isReplicationPayload(payload) || !isBoundedConstantUpdate(payload)) {
-			return;
-		}
-
-		if (payload.scope !== "client") {
-			return;
-		}
-
-		if (!getAutomaticCanEdit(player, payload)) {
-			return;
-		}
-
-		const mirroredStore = automaticClientStores
-			.get(player)
-			?.get(getStoreKey(payload.sourcePath, payload.persistPath));
-		if (!mirroredStore) {
-			return;
-		}
-
-		const mirroredConstant = wrapConstantStore(mirroredStore);
-		if (!getAutomaticCanEdit(player, payload, mirroredConstant)) {
-			return;
-		}
-
-		if (!applyReplicationUpdate(mirroredConstant, payload)) {
-			return;
-		}
-
-		const definition = mirroredConstant.getDefinitions().get(payload.name);
-		if (!definition) {
-			return;
-		}
-
-		const approved = createConstantUpdatePayload(
-			mirroredConstant.getScope(),
-			payload.name,
-			definition.currentValue,
-			definition.defaultValue,
-			mirroredConstant.getSourcePath(),
-			mirroredConstant.getPersistPath(),
-		);
-		persistSink.publish(approved);
-		updateEvent.FireAllClients(approved);
-	});
-}
-
-export interface ConstantReplicationServerHandle {
+export interface ConstantReplicationServer {
 	broadcastAll(player?: Player): void;
 	disconnect(): void;
 }
 
-export interface ConstantReplicationClientHandle {
+export interface ConstantReplicationClient {
 	createRequestSink(): ConstantUpdateSink;
 	disconnect(): void;
 	requestUpdate(request: ConstantReplicationRequest): void;
 }
 
-function canApplySerializedValue(
-	definition: ConstantDefinition,
-	serializedValue: unknown,
-): serializedValue is SerializedConstant {
-	if (serializedValue === undefined) {
-		return definition.kind === "undefined";
+// Compatibility aliases during the migration.
+export type ConstantReplicationServerHandle = ConstantReplicationServer;
+export type ConstantReplicationClientHandle = ConstantReplicationClient;
+
+type RegistrationAdmission = Extract<ReplicationAdmission, { allowed: true; kind: "registration" }>;
+
+interface RequestBudget {
+	count: number;
+	start: number;
+}
+
+interface ServerAdapterConfig {
+	readonly allowRegistration: boolean;
+	readonly broadcastConstant?: Constant;
+	readonly budgets?: Map<Player, RequestBudget>;
+	readonly canClaimMirror?: (player: Player, storageKey: string) => boolean;
+	readonly editor?: ConstantReplicatedEditorOptions;
+	readonly onApprovedUpdate?: (
+		player: Player,
+		approved: ConstantUpdatePayload,
+		constant: Constant,
+	) => void;
+	readonly onPlayerRemoved?: (player: Player) => void;
+	readonly onRegistrationAccepted?: (player: Player, admission: RegistrationAdmission) => void;
+	readonly policy: ReplicationPolicy;
+	readonly publishInitialSnapshot?: boolean;
+	readonly resolveTarget: (
+		player: Player,
+		request: ConstantUpdatePayload,
+	) => Constant | undefined;
+	readonly syncOnPlayerAdded?: boolean;
+	readonly transport?: ReplicationServerTransport;
+}
+
+let automaticPolicy: ReplicationPolicy = {};
+let automaticServerAdapter: undefined | ConstantReplicationServer;
+const automaticClientStores = new Map<Player, Map<string, Constant>>();
+const automaticClientOwners = new Map<string, Player>();
+const automaticRequestBudgets = new Map<Player, RequestBudget>();
+
+function normalizePolicy(options: AutomaticConstantReplicationOptions): ReplicationPolicy {
+	return {
+		canEdit: options.canEdit,
+		canRegister: options.canRegister,
+		editor: options.editor,
+	};
+}
+
+function admitRequest(player: Player, budgets: Map<Player, RequestBudget>): boolean {
+	const now = os.clock();
+	let budget = budgets.get(player);
+	if (!budget || now - budget.start >= 1) {
+		budget = { count: 0, start: now };
+		budgets.set(player, budget);
 	}
 
-	const normalized = tryReadSerializedValue(serializedValue);
-	if (normalized === undefined) {
+	budget.count++;
+	return budget.count <= 30;
+}
+
+function publishConstantSnapshot<T extends object>(
+	constant: Constant<T>,
+	transport?: ReplicationServerTransport,
+): void {
+	const sink = createBindableEventSink();
+	for (const [name, definition] of constant.getDefinitions()) {
+		const payload = createConstantUpdatePayload(
+			constant.getScope(),
+			name,
+			definition.currentValue,
+			definition.defaultValue,
+			constant.getSourcePath(),
+			constant.getPersistPath(),
+		);
+		sink.publish(payload);
+		transport?.sendUpdate(payload);
+	}
+}
+
+function createServerAdapter(config: ServerAdapterConfig): ConstantReplicationServer {
+	const transport = config.transport ?? createReplicationServerTransport();
+	const budgets = config.budgets ?? new Map<Player, RequestBudget>();
+	const persistSink = createBindableEventSink();
+	let disconnected = false;
+
+	const broadcastAll = (player?: Player): void => {
+		const constant = config.broadcastConstant;
+		if (constant === undefined) {
+			return;
+		}
+
+		transport.sendRegistration(
+			createReplicatedEditorRegistrationPayload(constant, config.editor),
+			player,
+		);
+		for (const [name, definition] of constant.getDefinitions()) {
+			transport.sendUpdate(
+				createConstantUpdatePayload(
+					constant.getScope(),
+					name,
+					definition.currentValue,
+					definition.defaultValue,
+					constant.getSourcePath(),
+					constant.getPersistPath(),
+				),
+				player,
+			);
+		}
+
+		if (player === undefined) {
+			publishConstantSnapshot(constant);
+		}
+	};
+
+	const unsubscribe = transport.onRequest((player, rawPayload) => {
+		if (disconnected || !admitRequest(player, budgets)) {
+			return;
+		}
+
+		const message = parseReplicationMessage(rawPayload);
+		if (message === undefined) {
+			return;
+		}
+
+		const admission = admitReplicationMessage({
+			allowRegistration: config.allowRegistration,
+			canClaimMirror: config.canClaimMirror,
+			message,
+			player,
+			policy: config.policy,
+			resolveTarget: (request) => config.resolveTarget(player, request),
+		});
+		if (!admission.allowed) {
+			return;
+		}
+
+		if (admission.kind === "update") {
+			admission.commit();
+			persistSink.publish(admission.approved);
+			config.onApprovedUpdate?.(player, admission.approved, admission.constant);
+			transport.sendUpdate(admission.approved);
+			return;
+		}
+
+		config.onRegistrationAccepted?.(player, admission);
+		transport.sendRegistration(admission.registration);
+		publishConstantSnapshot(admission.mirror, transport);
+	});
+
+	const budgetCleanup = Players.PlayerRemoving.Connect((player) => {
+		budgets.delete(player);
+		config.onPlayerRemoved?.(player);
+	});
+
+	const playerConnection =
+		config.broadcastConstant !== undefined && (config.syncOnPlayerAdded ?? true)
+			? Players.PlayerAdded.Connect((player) => {
+					broadcastAll(player);
+				})
+			: undefined;
+
+	if (config.broadcastConstant !== undefined && config.publishInitialSnapshot === true) {
+		publishConstantSnapshot(config.broadcastConstant);
+	}
+
+	return {
+		broadcastAll(player) {
+			if (!disconnected) {
+				broadcastAll(player);
+			}
+		},
+		disconnect() {
+			if (disconnected) {
+				return;
+			}
+
+			disconnected = true;
+			unsubscribe();
+			budgetCleanup.Disconnect();
+			playerConnection?.Disconnect();
+			budgets.clear();
+		},
+	};
+}
+
+function ensureAutomaticReplicationServer(): void {
+	if (automaticServerAdapter !== undefined) {
+		return;
+	}
+
+	if (!isConstantServerRuntime() || !isConstantStudioRuntime()) {
+		return;
+	}
+
+	automaticServerAdapter = createServerAdapter({
+		allowRegistration: true,
+		budgets: automaticRequestBudgets,
+		canClaimMirror: (player, storageKey) => {
+			if (automaticClientOwners.has(storageKey)) {
+				return false;
+			}
+
+			return (automaticClientStores.get(player)?.size() ?? 0) < 32;
+		},
+		onPlayerRemoved: (player) => {
+			for (const [key] of automaticClientStores.get(player) ?? new Map<string, Constant>()) {
+				automaticClientOwners.delete(key);
+			}
+
+			automaticClientStores.delete(player);
+		},
+		onRegistrationAccepted: (player, admission) => {
+			const stores = automaticClientStores.get(player) ?? new Map<string, Constant>();
+			stores.set(admission.storageKey, admission.mirror);
+			automaticClientStores.set(player, stores);
+			automaticClientOwners.set(admission.storageKey, player);
+		},
+		policy: automaticPolicy,
+		resolveTarget: (player, request) => {
+			return automaticClientStores
+				.get(player)
+				?.get(getReplicationStoreKey(request.sourcePath, request.persistPath));
+		},
+		transport: createReplicationServerTransport(),
+	});
+}
+
+export function configureAutomaticConstantReplication(
+	options: AutomaticConstantReplicationOptions = {},
+): void {
+	automaticPolicy = normalizePolicy(options);
+	automaticServerAdapter?.disconnect();
+	automaticServerAdapter = undefined;
+	automaticClientStores.clear();
+	automaticClientOwners.clear();
+	automaticRequestBudgets.clear();
+	ensureAutomaticReplicationServer();
+}
+
+function applyValidatedUpdate<T extends object>(constant: Constant<T>, payload: unknown): boolean {
+	const message = parseReplicationMessage(payload);
+	if (message?.kind !== "update") {
 		return false;
 	}
 
-	const nextValue = deserializeConstant(normalized, definition.defaultValue);
-	return (
-		inferKind(nextValue) === definition.kind &&
-		serializedEquals(serializeConstant(nextValue), normalized)
-	);
+	const admission = admitReplicationMessage({
+		allowRegistration: false,
+		message,
+		policy: {},
+		resolveTarget: (request) => (constant.matchesTarget(request) ? constant : undefined),
+	});
+	if (!admission.allowed || admission.kind !== "update") {
+		return false;
+	}
+
+	admission.commit();
+	return true;
 }
 
 export function applyReplicationUpdate<T extends object>(
 	constant: Constant<T>,
 	payload: ConstantReplicationUpdate,
 ): boolean {
-	if (!constant.matchesTarget(payload)) {
-		return false;
-	}
-
-	const store = getConstantStore(constant);
-	const definition = store.getDefinitions().get(payload.name);
-	if (!definition || !canApplySerializedValue(definition, payload.serializedValue)) {
-		return false;
-	}
-
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
-	const nextValue = deserializeConstant(
-		payload.serializedValue,
-		definition.defaultValue,
-	) as SupportedPrimitive & T[keyof T & string];
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of T
-	store.updateValue(payload.name as keyof T & string, nextValue);
-	return true;
+	return applyValidatedUpdate(constant, payload);
 }
 
 function createReplicatedEditorRegistrationPayload<T extends object>(
@@ -340,179 +370,128 @@ function createReplicatedEditorRegistrationPayload<T extends object>(
 export function createConstantReplicationServer<T extends object>(
 	constant: Constant<T>,
 	options: ConstantReplicationServerOptions<T> = {},
-): ConstantReplicationServerHandle {
+): ConstantReplicationServer {
 	if (!isConstantStudioRuntime()) {
 		return { broadcastAll() {}, disconnect() {} };
 	}
 
-	const requestEvent = getOrCreateReplicationEvent();
-	const updateEvent = getOrCreateReplicationEvent();
-	const editorEvent = getOrCreateReplicatedEditorEvent();
-	const persistSink = createBindableEventSink();
-	ensureAutomaticClientReplicationRelay();
-
-	const broadcastAll = (player?: Player): void => {
-		const registrationPayload = createReplicatedEditorRegistrationPayload(
-			constant,
-			options.editor ?? automaticConstantReplicationOptions.editor,
-		);
-		if (player) {
-			editorEvent.FireClient(player, registrationPayload);
-		} else {
-			editorEvent.FireAllClients(registrationPayload);
-		}
-
-		for (const [name, definition] of constant.getDefinitions()) {
-			const payload = createConstantUpdatePayload(
-				constant.getScope(),
-				name,
-				definition.currentValue,
-				definition.defaultValue,
-				constant.getSourcePath(),
-				constant.getPersistPath(),
-			);
-			if (player) {
-				updateEvent.FireClient(player, payload);
-			} else {
-				updateEvent.FireAllClients(payload);
-			}
-		}
+	ensureAutomaticReplicationServer();
+	const explicitCanEdit = options.canEdit;
+	const explicitOnApprovedUpdate = options.onApprovedUpdate;
+	const policy: ReplicationPolicy = {
+		...automaticPolicy,
+		canEdit:
+			explicitCanEdit !== undefined
+				? (player, request, target) => {
+						// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- adapter targets its own Constant<T> facade
+						return explicitCanEdit(player, request, target as Constant<T>);
+					}
+				: automaticPolicy.canEdit,
+		editor: options.editor ?? automaticPolicy.editor,
 	};
 
-	const budgets = new Map<Player, { count: number; start: number }>();
-	const budgetCleanup = Players.PlayerRemoving.Connect((player) => {
-		budgets.delete(player);
+	return createServerAdapter({
+		allowRegistration: false,
+		broadcastConstant: constant,
+		canClaimMirror: undefined,
+		editor: options.editor ?? automaticPolicy.editor,
+		onApprovedUpdate:
+			explicitOnApprovedUpdate !== undefined
+				? (player, approved, target) => {
+						// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- adapter targets its own Constant<T> facade
+						explicitOnApprovedUpdate(player, approved, target as Constant<T>);
+					}
+				: undefined,
+		policy,
+		publishInitialSnapshot: true,
+		resolveTarget: (_player, request) =>
+			constant.matchesTarget(request) ? constant : undefined,
+		syncOnPlayerAdded: options.syncOnPlayerAdded ?? true,
+		transport: createReplicationServerTransport(),
 	});
-	const requestConnection = requestEvent.OnServerEvent.Connect((player, payload) => {
-		if (
-			!admitRequest(player, budgets) ||
-			!isReplicationPayload(payload) ||
-			!isBoundedConstantUpdate(payload)
-		) {
-			return;
-		}
-
-		if (!constant.matchesTarget(payload)) {
-			return;
-		}
-
-		if (
-			options.canEdit
-				? !options.canEdit(player, payload, constant)
-				: !getAutomaticCanEdit(player, payload, constant)
-		) {
-			return;
-		}
-
-		if (!applyReplicationUpdate(constant, payload)) {
-			return;
-		}
-
-		const approvedDefinition = constant.getDefinitions().get(payload.name);
-		if (!approvedDefinition) {
-			return;
-		}
-
-		const approvedPayload = createConstantUpdatePayload(
-			constant.getScope(),
-			payload.name,
-			approvedDefinition.currentValue,
-			approvedDefinition.defaultValue,
-			constant.getSourcePath(),
-			constant.getPersistPath(),
-		);
-		persistSink.publish(approvedPayload);
-		options.onApprovedUpdate?.(player, approvedPayload, constant);
-		updateEvent.FireAllClients(approvedPayload);
-	});
-
-	publishConstantSnapshot(constant);
-
-	const playerConnection =
-		(options.syncOnPlayerAdded ?? true)
-			? Players.PlayerAdded.Connect((player) => {
-					broadcastAll(player);
-				})
-			: undefined;
-
-	return {
-		broadcastAll(player) {
-			broadcastAll(player);
-			if (!player) {
-				publishConstantSnapshot(constant);
-			}
-		},
-		disconnect() {
-			requestConnection.Disconnect();
-			playerConnection?.Disconnect();
-			budgetCleanup.Disconnect();
-			budgets.clear();
-		},
-	};
 }
 
-export function createConstantReplicationClient<T extends object>(
-	constant: Constant<T>,
-): ConstantReplicationClientHandle {
-	if (!isConstantStudioRuntime()) {
-		return {
-			createRequestSink() {
-				return { publish() {} };
-			},
-			disconnect() {},
-			requestUpdate() {},
-		};
-	}
-
-	const requestEvent = getOrCreateReplicationEvent();
-	const updateEvent = getOrCreateReplicationEvent();
+function createClientAdapter<T extends object>(constant: Constant<T>): ConstantReplicationClient {
+	const transport: ReplicationClientTransport = createReplicationClientTransport();
 	const bootstrapPayload = createReplicatedEditorRegistrationPayload(
 		constant,
-		automaticConstantReplicationOptions.editor,
+		automaticPolicy.editor,
 	);
-	const sendBootstrap = (): void => {
-		requestEvent.FireServer(bootstrapPayload);
-	};
-
 	let disconnected = false;
 	let bootstrapSynchronized = false;
+	const shouldStopBootstrap = (): boolean => disconnected || bootstrapSynchronized;
 
-	const publishRequest = (request: ConstantReplicationUpdate): void => {
-		if (!isReplicationPayload(request)) {
+	const sendBootstrap = (): void => {
+		if (shouldStopBootstrap()) {
 			return;
 		}
 
-		if (!constant.matchesTarget(request)) {
-			return;
-		}
-
-		requestEvent.FireServer(request);
+		transport.sendRegistration(bootstrapPayload);
 	};
 
-	const updateConnection = updateEvent.OnClientEvent.Connect((payload) => {
-		if (!isReplicationPayload(payload)) {
+	const publishRequest = (request: ConstantReplicationUpdate): void => {
+		if (disconnected) {
 			return;
 		}
 
-		if (constant.matchesTarget(payload)) {
+		const message = parseReplicationMessage(request);
+		if (message?.kind !== "update") {
+			return;
+		}
+
+		const admission = admitReplicationMessage({
+			allowRegistration: false,
+			message,
+			policy: {},
+			resolveTarget: (candidate) =>
+				constant.matchesTarget(candidate) ? constant : undefined,
+		});
+		if (!admission.allowed || admission.kind !== "update") {
+			return;
+		}
+
+		transport.sendRequest(admission.request);
+	};
+
+	const unsubscribe = transport.onUpdate((rawPayload) => {
+		if (disconnected) {
+			return;
+		}
+
+		const message = parseReplicationMessage(rawPayload);
+		if (message?.kind !== "update") {
+			return;
+		}
+
+		// A matching-identity update acknowledges the handshake; value validation stays separate.
+		if (constant.matchesTarget(message.payload)) {
 			bootstrapSynchronized = true;
 		}
 
-		applyReplicationUpdate(constant, payload);
-	});
+		const admission = admitReplicationMessage({
+			allowRegistration: false,
+			message,
+			policy: {},
+			resolveTarget: (candidate) =>
+				constant.matchesTarget(candidate) ? constant : undefined,
+		});
 
-	task.spawn(() => {
-		for (let attempt = 0; attempt < 10; attempt++) {
-			if (disconnected || bootstrapSynchronized) {
-				return;
-			}
-
-			sendBootstrap();
-			task.wait(0.5);
+		if (admission.allowed && admission.kind === "update") {
+			admission.commit();
 		}
 	});
 
 	sendBootstrap();
+	task.spawn(() => {
+		for (let attempt = 1; attempt < 10; attempt++) {
+			if (shouldStopBootstrap()) {
+				return;
+			}
+
+			task.wait(0.5);
+			sendBootstrap();
+		}
+	});
 
 	return {
 		createRequestSink() {
@@ -523,11 +502,31 @@ export function createConstantReplicationClient<T extends object>(
 			};
 		},
 		disconnect() {
+			if (disconnected) {
+				return;
+			}
+
 			disconnected = true;
-			updateConnection.Disconnect();
+			unsubscribe();
 		},
 		requestUpdate(request) {
 			publishRequest(request);
 		},
 	};
+}
+
+export function createConstantReplicationClient<T extends object>(
+	constant: Constant<T>,
+): ConstantReplicationClient {
+	if (!isConstantStudioRuntime()) {
+		return {
+			createRequestSink() {
+				return { publish() {} };
+			},
+			disconnect() {},
+			requestUpdate() {},
+		};
+	}
+
+	return createClientAdapter(constant);
 }

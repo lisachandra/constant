@@ -41,9 +41,13 @@ export {
 	applyReplicationUpdate,
 	type AutomaticConstantReplicationOptions,
 	configureAutomaticConstantReplication,
+	type ConstantReplicationClient,
 	type ConstantReplicationClientHandle,
+	type ConstantReplicationRequest,
+	type ConstantReplicationServer,
 	type ConstantReplicationServerHandle,
 	type ConstantReplicationServerOptions,
+	type ConstantReplicationUpdate,
 	createConstantReplicationClient,
 	createConstantReplicationServer,
 } from "./replication";

@@ -264,6 +264,14 @@ Approved updates persist and broadcast the server store's current/default values
 trusting a request's proposed default. Direct server replication handles also validate and bound
 requests, with a separate budget per handle. Keep authorization narrow even in Studio.
 
+For each authorized automatic update, `canEdit` is called once after the target group is resolved,
+with the resolved `Constant` facade as its third argument. Client bootstrap retries up to 10 times
+at 0.5-second intervals; a matching-identity update from the server acknowledges the handshake and
+stops retries even when its value fails validation, while that invalid value is still not applied.
+`createConstantReplicationServer` and `createConstantReplicationClient` return
+`ConstantReplicationServer` and `ConstantReplicationClient` adapters; the `...Handle` names remain
+type aliases.
+
 ## Plugin pipeline
 
 The plugin package provides these layers:
