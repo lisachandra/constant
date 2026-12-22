@@ -1,3 +1,4 @@
+// oxlint-disable style/padding-line-between-statements -- oxfmt keeps import-require in the import block
 import { createReplicationClientTransport } from "@lisachandra/constant-protocol";
 import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant-protocol";
 import Iris = require("@rbxts/iris");

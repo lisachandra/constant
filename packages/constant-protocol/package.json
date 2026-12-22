@@ -26,7 +26,6 @@
 		}
 	},
 	"scripts": {
-		"prepare": "pnpm run build",
 		"build": "shx rm -rf out && sloptor build --type package --no-include",
 		"dev": "sloptor build --type package --no-include --watch",
 		"clean": "shx rm -rf out flamework.build .jest-roblox .rotor"

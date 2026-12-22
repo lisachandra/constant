@@ -141,6 +141,9 @@ jobs:
         with:
           ref: ${{ steps.checkout.outputs.ref }}
 
+      - name: CI badge regression test
+        run: node --test scripts/ci-badge.test.mjs
+
       - name: Build
         run: pnpm build
 
