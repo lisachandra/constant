@@ -1,8 +1,11 @@
-import type { PersistedConstantFile } from "@lisachandra/constant";
+import {
+	createBindableUpdateTransport,
+	createConstantUpdatePayload,
+} from "@lisachandra/constant-protocol";
+import type { PersistedConstantFile } from "@lisachandra/constant-protocol";
 import {
 	applyConstantUpdate,
 	buildIoServeWriteUrl,
-	connectPluginTransport,
 	CONSTANT_TRANSPORT_EVENT_NAME,
 	createIoServeReader,
 	createIoServeWriter,
@@ -33,6 +36,16 @@ describe("plugin bridge", () => {
 			isConstantPluginUpdateRequest({
 				name: "WALK_SPEED",
 				scope: "invalid",
+				serializedDefault: 12,
+				serializedValue: 16,
+				sourcePath: "src/test/config.ts",
+			}),
+		).toBe(false);
+		expect(
+			isConstantPluginUpdateRequest({
+				extra: "untrusted",
+				name: "WALK_SPEED",
+				scope: "client",
 				serializedDefault: 12,
 				serializedValue: 16,
 				sourcePath: "src/test/config.ts",
@@ -117,29 +130,39 @@ describe("plugin bridge", () => {
 		expect(receivedName).toBe("DEBUG");
 	});
 
-	it("should bindable transport forwards valid payloads", () => {
+	it("should bindable transport forwards valid payloads and rejects malformed ones", () => {
 		expect.hasAssertions();
 
-		const event = new Instance("BindableEvent");
-		let receivedName = "";
-		const connection = connectPluginTransport((request: { name: string }) => {
-			receivedName = request.name;
-		}, event);
-
-		event.Fire({
-			name: "WALK_SPEED",
-			scope: "server",
-			serializedDefault: 16,
-			serializedValue: 20,
-			sourcePath: "src/server/game.ts",
+		const transport = createBindableUpdateTransport();
+		let receivedCount = 0;
+		const unsubscribe = transport.subscribe(() => {
+			receivedCount++;
 		});
+		const valid = createConstantUpdatePayload(
+			"server",
+			"WALK_SPEED",
+			20,
+			16,
+			"src/server/game.ts",
+		);
 
+		transport.publish(valid);
 		// BindableEvent handlers are deferred to the next resumption point.
 		task.wait();
 
-		expect(receivedName).toBe("WALK_SPEED");
+		expect(receivedCount).toBe(1);
 
-		connection.Disconnect();
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately malformed payload
+		transport.publish({ ...valid, extra: "untrusted" } as never);
+		task.wait();
+
+		expect(receivedCount).toBe(1);
+
+		unsubscribe();
+		transport.publish(valid);
+		task.wait();
+
+		expect(receivedCount).toBe(1);
 	});
 
 	it("should creates transport event in a container", () => {
@@ -179,6 +202,26 @@ describe("writer", () => {
 		expect(requests[0]!.body).toContain("FOO");
 		expect(requests[0]!.body).toContain("_defaults");
 		expect(requests[0]!.body).toContain("src/test.ts");
+	});
+
+	it("should createIoServeWriter forwards send results", () => {
+		expect.hasAssertions();
+
+		const rejected = createIoServeWriter(() => ({ message: "io-serve rejected", ok: false }));
+
+		expect(
+			rejected.write("custom/path.json", {
+				"src/test.ts": { _defaults: { FOO: 0 }, FOO: 1 },
+			}),
+		).toEqual({ message: "io-serve rejected", ok: false });
+
+		const accepted = createIoServeWriter(() => ({ ok: true }));
+
+		expect(
+			accepted.write("custom/path.json", {
+				"src/test.ts": { _defaults: { FOO: 0 }, FOO: 1 },
+			}),
+		).toEqual({ ok: true });
 	});
 
 	it("should encodePersistedConstantFile produces valid JSON", () => {

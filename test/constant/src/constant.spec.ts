@@ -2,7 +2,6 @@ import {
 	configureConstant,
 	connectBindableTransport,
 	Constant,
-	ConstantStore,
 	createBindableEventSink,
 	createConstantUpdatePayload,
 	deriveConstantSourceKey,
@@ -10,7 +9,12 @@ import {
 	serializeConstant,
 	serializedEquals,
 } from "@lisachandra/constant";
-import type { ConstantUpdatePayload, PersistedConstantGroup } from "@lisachandra/constant";
+import type {
+	ConstantDefinition,
+	ConstantUpdatePayload,
+	PersistedConstantGroup,
+	SupportedPrimitive,
+} from "@lisachandra/constant";
 import { describe, expect, it } from "@rbxts/jest-globals";
 import { RunService } from "@rbxts/services";
 
@@ -26,9 +30,31 @@ configureConstant(activePersistPath, {});
 const _builtForTypeTest = new Constant().add("WALK_SPEED", 16).add("DEBUG_RAYCASTS", false).build();
 type _BuildTypeCheck = ExpectType<Equal<typeof _builtForTypeTest.WALK_SPEED, number>>;
 type _BuildTypeCheck2 = ExpectType<Equal<typeof _builtForTypeTest.DEBUG_RAYCASTS, boolean>>;
+const _snapshotReadonlyCheck: ExpectType<
+	Equal<
+		Pick<ConstantDefinition, "currentValue" | "hasLiveOverride">,
+		{
+			readonly currentValue: SupportedPrimitive;
+			readonly hasLiveOverride: boolean;
+		}
+	>
+> = true;
 type _NoSourcePathSetter = ExpectType<
-	Equal<"setSourcePath" extends keyof ConstantStore ? true : false, false>
+	Equal<"setSourcePath" extends keyof Constant ? true : false, false>
 >;
+
+const CLIENT_PERSIST_PATH = "src/client/constants.json";
+
+function createClientGroup<T extends object = object>(
+	key: string,
+	persisted: PersistedConstantGroup = {},
+): Constant<T> {
+	return new Constant<T>(key, {
+		persisted,
+		persistPath: CLIENT_PERSIST_PATH,
+		scope: "client",
+	});
+}
 
 describe("constant", () => {
 	it("should build returns script defaults when no persisted data exists", () => {
@@ -49,22 +75,17 @@ describe("constant", () => {
 		expect(constants.getPersistPath()).toBe(activePersistPath);
 	});
 
-	it("should store keep its constructor sourcePath identity immutable", () => {
+	it("should constant keep its constructor sourcePath identity immutable", () => {
 		expect.hasAssertions();
 
-		const store = new ConstantStore(
-			"client",
-			{},
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 16);
+		const constants = createClientGroup("game.TestScript").add("WALK_SPEED", 16);
 
-		expect(store.getSourcePath()).toBe("game.TestScript");
+		expect(constants.getSourcePath()).toBe("game.TestScript");
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- probes a removed public member at runtime
-		expect((store as unknown as Record<string, unknown>).setSourcePath).toBeUndefined();
+		expect((constants as unknown as Record<string, unknown>).setSourcePath).toBeUndefined();
 	});
 
-	it("should store can seed persisted values and defaults", () => {
+	it("should group can seed persisted values and defaults through the facade", () => {
 		expect.hasAssertions();
 
 		const persisted: PersistedConstantGroup = {
@@ -72,21 +93,16 @@ describe("constant", () => {
 			WALK_SPEED: 24,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 16);
-		const built = store.build();
-		const definition = store.getDefinitions().get("WALK_SPEED");
+		const constants = createClientGroup("game.TestScript", persisted).add("WALK_SPEED", 16);
+		const built = constants.build();
+		const definition = constants.getDefinitions().get("WALK_SPEED");
 
 		expect(built.WALK_SPEED).toBe(24);
 		expect(definition?.hasPersistedValue).toBe(true);
 		expect(definition?.defaultDrifted).toBe(false);
 	});
 
-	it("should store marks changed defaults as drifted", () => {
+	it("should group marks changed defaults as drifted", () => {
 		expect.hasAssertions();
 
 		const persisted: PersistedConstantGroup = {
@@ -94,19 +110,14 @@ describe("constant", () => {
 			WALK_SPEED: 24,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 20);
-		const definition = store.getDefinitions().get("WALK_SPEED");
+		const constants = createClientGroup("game.TestScript", persisted).add("WALK_SPEED", 20);
+		const definition = constants.getDefinitions().get("WALK_SPEED");
 
 		expect(definition?.currentValue).toBe(24);
 		expect(definition?.defaultDrifted).toBe(true);
 	});
 
-	it("should store adopts new defaults when persisted value still matches the old default", () => {
+	it("should group adopts new defaults when persisted value still matches the old default", () => {
 		expect.hasAssertions();
 
 		const persisted: PersistedConstantGroup = {
@@ -114,15 +125,10 @@ describe("constant", () => {
 			WALK_SPEED: 16,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 20);
-		const definition = store.getDefinitions().get("WALK_SPEED");
+		const constants = createClientGroup("game.TestScript", persisted).add("WALK_SPEED", 20);
+		const definition = constants.getDefinitions().get("WALK_SPEED");
 
-		expect(store.build().WALK_SPEED).toBe(20);
+		expect(constants.build().WALK_SPEED).toBe(20);
 		expect(definition?.persistedValue).toBe(20);
 		expect(definition?.defaultDrifted).toBe(true);
 	});
@@ -135,21 +141,16 @@ describe("constant", () => {
 			WALK_SPEED: 24,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 20);
-		store.reapplyDefault("WALK_SPEED");
-		const definition = store.getDefinitions().get("WALK_SPEED");
+		const constants = createClientGroup("game.TestScript", persisted).add("WALK_SPEED", 20);
+		constants.reapplyDefault("WALK_SPEED");
+		const definition = constants.getDefinitions().get("WALK_SPEED");
 
-		expect(store.build().WALK_SPEED).toBe(20);
+		expect(constants.build().WALK_SPEED).toBe(20);
 		expect(definition?.hasLiveOverride).toBe(true);
 
-		store.resetValue("WALK_SPEED");
+		constants.resetValue("WALK_SPEED");
 
-		expect(store.build().WALK_SPEED).toBe(24);
+		expect(constants.build().WALK_SPEED).toBe(24);
 	});
 
 	it("should reapplyDriftedDefaults updates only drifted constants", () => {
@@ -161,23 +162,18 @@ describe("constant", () => {
 			WALK_SPEED: 16,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		)
+		const constants = createClientGroup("game.TestScript", persisted)
 			.add("WALK_SPEED", 20)
 			.add("DEBUG", false);
 
-		expect(store.reapplyDriftedDefaults()).toEqual(["WALK_SPEED"]);
-		expect(store.build().WALK_SPEED).toBe(20);
-		expect(store.build().DEBUG).toBe(false);
-		expect(store.getDefinitions().get("WALK_SPEED")?.hasLiveOverride).toBe(true);
-		expect(store.getDefinitions().get("DEBUG")?.hasLiveOverride).toBe(false);
+		expect(constants.reapplyDriftedDefaults()).toEqual(["WALK_SPEED"]);
+		expect(constants.build().WALK_SPEED).toBe(20);
+		expect(constants.build().DEBUG).toBe(false);
+		expect(constants.getDefinitions().get("WALK_SPEED")?.hasLiveOverride).toBe(true);
+		expect(constants.getDefinitions().get("DEBUG")?.hasLiveOverride).toBe(false);
 	});
 
-	it("should store live updates override persisted values until reset", () => {
+	it("should live updates override persisted values until reset and notify subscribers", () => {
 		expect.hasAssertions();
 
 		const persisted: PersistedConstantGroup = {
@@ -185,39 +181,68 @@ describe("constant", () => {
 			WALK_SPEED: 24,
 		};
 
-		const store = new ConstantStore(
-			"client",
-			persisted,
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 16);
-		store.updateValue("WALK_SPEED", 32);
+		const constants = createClientGroup("game.TestScript", persisted).add("WALK_SPEED", 16);
+		const observed = new Array<number>();
+		const unsubscribe = constants.subscribe((values) => {
+			observed.push(values.WALK_SPEED);
+		});
 
-		expect(store.build().WALK_SPEED).toBe(32);
+		constants.updateValue("WALK_SPEED", 32);
 
-		store.resetValue("WALK_SPEED");
+		expect(constants.build().WALK_SPEED).toBe(32);
+		expect(observed).toEqual([32]);
 
-		expect(store.build().WALK_SPEED).toBe(24);
+		constants.resetValue("WALK_SPEED");
+
+		expect(constants.build().WALK_SPEED).toBe(24);
+		expect(observed).toEqual([32, 24]);
+
+		unsubscribe();
+	});
+
+	it("should spread to a frozen definition snapshot without exposing store state", () => {
+		expect.hasAssertions();
+
+		const constants = createClientGroup("game.Snapshot").add("WALK_SPEED", 16);
+		const before = constants.getDefinitions().get("WALK_SPEED");
+
+		expect(before).toBeDefined();
+		expect(table.isfrozen(before!)).toBe(true);
+		expect(before?.currentValue).toBe(16);
+
+		constants.updateValue("WALK_SPEED", 24);
+		const after = constants.getDefinitions().get("WALK_SPEED");
+
+		expect(before?.currentValue).toBe(16);
+		expect(after?.currentValue).toBe(24);
+		expect(table.isfrozen(after!)).toBe(true);
 	});
 
 	it("should build returns a fresh frozen snapshot, not the store's live values", () => {
 		expect.hasAssertions();
 
-		const store = new ConstantStore(
-			"client",
-			{},
-			"src/client/constants.json",
-			"game.TestScript",
-		).add("WALK_SPEED", 16);
+		const constants = createClientGroup("game.TestScript").add("WALK_SPEED", 16);
 
-		expect(store.build()).never.toBe(store.build());
-		expect(table.isfrozen(store.build())).toBe(true);
+		expect(constants.build()).never.toBe(constants.build());
+		expect(table.isfrozen(constants.build())).toBe(true);
+	});
+
+	it("should return a fresh definition name list that cannot mutate the store", () => {
+		expect.hasAssertions();
+
+		const constants = createClientGroup("game.Names").add("WALK_SPEED", 16);
+		const names = constants.getDefinitionNames();
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verify callers cannot mutate internal names
+		(names as Array<string>).push("INTRUDER");
+
+		expect(constants.getDefinitionNames()).toEqual(["WALK_SPEED"]);
 	});
 
 	it("should snapshot includes current values and defaults", () => {
 		expect.hasAssertions();
 
 		const serverConstant = new Constant().add("WALK_SPEED", 16).add("DEBUG", false);
+
 		serverConstant.updateValue("WALK_SPEED", 30);
 		const snapshot = serverConstant.getPersistedSnapshot();
 
@@ -255,7 +280,7 @@ describe("explicit source key", () => {
 
 		/*
 		 * This is the bundled case: caller identity is gone, so only the explicit key separates
-		 * the groups. Both declare the same name; neither store may see the other's definition.
+		 * the groups. Both declare the same name; neither group may see the other's definition.
 		 */
 		const arena = new Constant("key.arena").add("MS_PER_SECOND", 1000);
 		const codec = new Constant("key.codec").add("MS_PER_SECOND", 1000);

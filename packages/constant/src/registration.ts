@@ -1,6 +1,7 @@
-import { deserializeConstant } from "./serialize";
+import { deserializeConstant } from "@lisachandra/constant-protocol";
+import type { ReplicatedEditorRegistrationPayload } from "@lisachandra/constant-protocol";
+
 import { ConstantStore } from "./store";
-import type { ReplicatedEditorRegistrationPayload } from "./transport";
 import type { ConstantScope, PersistedConstantGroup, SerializedConstant } from "./types";
 
 /**

@@ -2,7 +2,7 @@
 	"name": "@lisachandra/constant-protocol",
 	"version": "0.1.0",
 	"private": false,
-	"description": "Shared wire protocol for the constant runtime and Studio plugin bridge.",
+	"description": "Shared wire protocol, serialization, validation, and transport adapters for the constant runtime and Studio plugin.",
 	"keywords": [
 		"bridge",
 		"constants",
@@ -13,6 +13,7 @@
 	"license": "MIT",
 	"files": [
 		"out",
+		"default.project.json",
 		"!**/*.tsbuildinfo"
 	],
 	"type": "module",

@@ -7,6 +7,8 @@
  * unsubscribes the callback.
  */
 export class MockRemoteEvent {
+	public readonly allClientFires = new Array<Array<unknown>>();
+	public readonly targetedClientFires = new Array<{ args: Array<unknown>; player: Player }>();
 	private readonly clientConnections: Array<(...args: Array<unknown>) => void> = [];
 	private readonly serverConnections: Array<(player: Player, ...args: Array<unknown>) => void> =
 		[];
@@ -59,17 +61,25 @@ export class MockRemoteEvent {
 		}
 	}
 
-	public FireClient(_player: Player, ...args: Array<unknown>): void {
-		this.FireAllClients(...args);
-	}
-
-	public FireAllClients(...args: Array<unknown>): void {
+	private dispatchClients(args: Array<unknown>): void {
 		for (const cb of this.clientConnections) {
 			cb(...args);
 		}
 	}
 
+	public FireClient(player: Player, ...args: Array<unknown>): void {
+		this.targetedClientFires.push({ args, player });
+		this.dispatchClients(args);
+	}
+
+	public FireAllClients(...args: Array<unknown>): void {
+		this.allClientFires.push(args);
+		this.dispatchClients(args);
+	}
+
 	public Destroy(): void {
+		this.allClientFires.clear();
+		this.targetedClientFires.clear();
 		const sc = this.serverConnections;
 		while (sc.size() > 0) {
 			sc.pop();
@@ -84,4 +94,8 @@ export class MockRemoteEvent {
 	public IsA(className: string): boolean {
 		return className === "RemoteEvent";
 	}
+}
+
+export function createMockPlayer(): Player {
+	return new MockRemoteEvent().player;
 }

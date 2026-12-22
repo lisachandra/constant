@@ -5,10 +5,12 @@ import type { ConstantDefinition } from "./types";
  * can be searched.
  */
 export interface EditorSearchInput {
-	readonly path: string;
-	readonly store: {
+	readonly constant: {
 		getDefinitions(): ReadonlyMap<string, ConstantDefinition>;
+		getDefinitionSetRevision?(): number;
 	};
+	readonly id?: string;
+	readonly path: string;
 }
 
 /**
@@ -20,6 +22,29 @@ export interface EditorSearchResult<T extends EditorSearchInput> {
 	readonly editor: T;
 	readonly hasDefinitionMatches: boolean;
 	readonly score: number;
+	readonly sourceLabel?: string;
+}
+
+interface CachedDefinitionSearchData {
+	readonly definition: ConstantDefinition;
+	readonly foldedCodes: Array<number>;
+	readonly name: string;
+	readonly nameLower: string;
+}
+
+interface CachedEditorSearchData {
+	readonly definitions: Array<CachedDefinitionSearchData>;
+	readonly definitionSetRevision: number;
+	readonly foldedLabelCodes: Array<number>;
+	readonly label: string;
+	readonly labelLower: string;
+	readonly sortedDefinitions: Array<[string, ConstantDefinition]>;
+}
+
+export interface EditorSearchCache {
+	readonly editors: Map<string, CachedEditorSearchData>;
+	lastGroups?: Array<EditorSearchResult<EditorSearchInput>>;
+	lastSignature?: string;
 }
 
 /*
@@ -184,18 +209,20 @@ export function normalizeSearchQuery(query: string): string {
 	return query.gsub("^%s+", "")[0].gsub("%s+$", "")[0];
 }
 
+export function createEditorSearchCache(): EditorSearchCache {
+	return {
+		editors: new Map(),
+	};
+}
+
 /**
- * Scores how well a query matches a term as an ordered subsequence. Matching is case- and
- * accent-insensitive and operates on code points, so non-ASCII names match correctly. Consecutive
- * matches score higher; a query character that cannot be matched returns `0`.
- *
- * @param term - Candidate string (constant name or editor label).
- * @param query - Normalized search query.
- * @returns Positive match score, or `0` when the query does not match.
+ * Scores how well pre-folded query code points match pre-folded term code points as an ordered
+ * subsequence. Consecutive matches score higher; an unmatched query character returns `0`.
  */
-function scoreFuzzySearch(term: string, query: string): number {
-	const termCodes = toFoldedCodes(term);
-	const queryCodes = toFoldedCodes(query);
+function scoreFoldedCodes(
+	termCodes: ReadonlyArray<number>,
+	queryCodes: ReadonlyArray<number>,
+): number {
 	if (queryCodes.size() === 0) {
 		return 0;
 	}
@@ -247,51 +274,91 @@ function compareNames(left: string, right: string): boolean {
 	return left < right;
 }
 
-/**
- * Returns all definitions of an editor sorted deterministically by name.
- *
- * @param editor - Editor whose definitions to sort.
- * @returns Name/definition pairs in name order.
- */
-function getSortedDefinitions(editor: EditorSearchInput): Array<[string, ConstantDefinition]> {
-	const definitions = new Array<[string, ConstantDefinition]>();
-	for (const [name, definition] of editor.store.getDefinitions()) {
-		definitions.push([name, definition]);
+function compareCachedNames(
+	left: CachedDefinitionSearchData,
+	right: CachedDefinitionSearchData,
+): boolean {
+	if (left.nameLower !== right.nameLower) {
+		return left.nameLower < right.nameLower;
 	}
 
-	definitions.sort((left, right) => compareNames(left[0], right[0]));
-	return definitions;
+	return left.name < right.name;
 }
 
-/**
- * Returns matching definitions of an editor ranked by score, then by name.
- *
- * @param editor - Editor whose definitions to rank.
- * @param query - Normalized search query.
- * @returns Ranked score/name/definition triples; empty when nothing matches.
- */
-function getRankedDefinitions(
-	editor: EditorSearchInput,
-	query: string,
-): Array<[number, string, ConstantDefinition]> {
-	const ranked = new Array<[number, string, ConstantDefinition]>();
-	for (const [name, definition] of editor.store.getDefinitions()) {
-		const score = scoreFuzzySearch(name, query);
-		if (score <= 0) {
-			continue;
-		}
-
-		ranked.push([score, name, definition]);
+function compareCachedLabels(left: CachedEditorSearchData, right: CachedEditorSearchData): boolean {
+	if (left.labelLower !== right.labelLower) {
+		return left.labelLower < right.labelLower;
 	}
 
-	ranked.sort((left, right) => {
-		if (left[0] !== right[0]) {
-			return left[0] > right[0];
-		}
+	return left.label < right.label;
+}
 
-		return compareNames(left[1], right[1]);
-	});
-	return ranked;
+function getEditorCacheKey(editor: EditorSearchInput): string {
+	return editor.id ?? editor.path;
+}
+
+function getDefinitionSetRevision(editor: EditorSearchInput): number {
+	if (editor.constant.getDefinitionSetRevision !== undefined) {
+		return editor.constant.getDefinitionSetRevision();
+	}
+
+	return editor.constant.getDefinitions().size();
+}
+
+function buildEditorSearchData(
+	editor: EditorSearchInput,
+	definitionSetRevision: number,
+): CachedEditorSearchData {
+	const label = getEditorSourceLabel(editor.path);
+	const definitions = new Array<CachedDefinitionSearchData>();
+	const sortedDefinitions = new Array<[string, ConstantDefinition]>();
+	for (const [name, definition] of editor.constant.getDefinitions()) {
+		definitions.push({
+			definition,
+			foldedCodes: toFoldedCodes(name),
+			name,
+			nameLower: name.lower(),
+		});
+		sortedDefinitions.push([name, definition]);
+	}
+
+	sortedDefinitions.sort((left, right) => compareNames(left[0], right[0]));
+	return {
+		definitions,
+		definitionSetRevision,
+		foldedLabelCodes: toFoldedCodes(label),
+		label,
+		labelLower: label.lower(),
+		sortedDefinitions,
+	};
+}
+
+function getEditorSearchData(
+	editor: EditorSearchInput,
+	cache: EditorSearchCache,
+): CachedEditorSearchData {
+	const key = getEditorCacheKey(editor);
+	const revision = getDefinitionSetRevision(editor);
+	const existing = cache.editors.get(key);
+	if (existing?.definitionSetRevision === revision) {
+		return existing;
+	}
+
+	const data = buildEditorSearchData(editor, revision);
+	cache.editors.set(key, data);
+	return data;
+}
+
+function buildRankingSignature(
+	editors: ReadonlyArray<EditorSearchInput>,
+	normalizedQuery: string,
+): string {
+	let signature = `${normalizedQuery}|`;
+	for (const editor of editors) {
+		signature += `${getEditorCacheKey(editor)}:${getDefinitionSetRevision(editor)};`;
+	}
+
+	return signature;
 }
 
 /**
@@ -299,72 +366,127 @@ function getRankedDefinitions(
  * empty query (everything shows). Groups with definition matches rank above script-label-only
  * matches; ties are broken by score, then by script label, so ordering never flickers.
  *
+ * When a cache is supplied, per-editor folded data and the active ranking are reused until the
+ * normalized query, editor list, or definition-set revisions change.
+ *
  * @template T - Concrete editor type; must satisfy {@link EditorSearchInput}.
  * @param editors - Editors to search across.
  * @param query - Raw query; trimmed before use.
+ * @param cache - Optional cache for reuse between frames.
  * @returns Renderable editor groups in display order.
  */
 export function rankEditorGroups<T extends EditorSearchInput>(
 	editors: ReadonlyArray<T>,
 	query: string,
+	cache?: EditorSearchCache,
 ): Array<EditorSearchResult<T>> {
+	const activeCache = cache ?? createEditorSearchCache();
 	const normalizedQuery = normalizeSearchQuery(query);
+	const signature = buildRankingSignature(editors, normalizedQuery);
+	if (activeCache.lastSignature === signature && activeCache.lastGroups !== undefined) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cache was built from the same editor keys and definition-set revisions
+		return activeCache.lastGroups as Array<EditorSearchResult<T>>;
+	}
+
+	const editorData = new Array<[T, CachedEditorSearchData]>();
+	for (const editor of editors) {
+		editorData.push([editor, getEditorSearchData(editor, activeCache)]);
+	}
+
+	const entries = new Array<{
+		data: CachedEditorSearchData;
+		result: EditorSearchResult<T>;
+	}>();
 
 	if (normalizedQuery === "") {
-		const groups = new Array<EditorSearchResult<T>>();
-		for (const editor of editors) {
-			groups.push({
-				definitions: getSortedDefinitions(editor),
-				editor,
-				hasDefinitionMatches: false,
-				score: 0,
+		for (const [editor, data] of editorData) {
+			entries.push({
+				data,
+				result: {
+					definitions: data.sortedDefinitions,
+					editor,
+					hasDefinitionMatches: false,
+					score: 0,
+					sourceLabel: data.label,
+				},
 			});
 		}
 
-		groups.sort((left, right) =>
-			compareNames(
-				getEditorSourceLabel(left.editor.path),
-				getEditorSourceLabel(right.editor.path),
-			),
-		);
-		return groups;
-	}
+		entries.sort((left, right) => compareCachedLabels(left.data, right.data));
+	} else {
+		const queryCodes = toFoldedCodes(normalizedQuery);
+		for (const [editor, data] of editorData) {
+			const editorScore = scoreFoldedCodes(data.foldedLabelCodes, queryCodes);
+			const ranked = new Array<[number, CachedDefinitionSearchData]>();
+			for (const definitionData of data.definitions) {
+				const score = scoreFoldedCodes(definitionData.foldedCodes, queryCodes);
+				if (score <= 0) {
+					continue;
+				}
 
-	const groups = new Array<EditorSearchResult<T>>();
-	for (const editor of editors) {
-		const editorScore = scoreFuzzySearch(getEditorSourceLabel(editor.path), normalizedQuery);
-		const rankedDefinitions = getRankedDefinitions(editor, normalizedQuery);
-		const hasDefinitionMatches = rankedDefinitions.size() > 0;
-		const firstRanked = rankedDefinitions[0];
-		const bestDefinitionScore = firstRanked !== undefined ? firstRanked[0] : 0;
-		const score = math.max(editorScore, bestDefinitionScore);
-		if (score <= 0) {
-			continue;
+				ranked.push([score, definitionData]);
+			}
+
+			ranked.sort((left, right) => {
+				if (left[0] !== right[0]) {
+					return left[0] > right[0];
+				}
+
+				return compareCachedNames(left[1], right[1]);
+			});
+
+			const hasDefinitionMatches = ranked.size() > 0;
+			const firstRanked = ranked[0];
+			const bestDefinitionScore = firstRanked !== undefined ? firstRanked[0] : 0;
+			const score = math.max(editorScore, bestDefinitionScore);
+			if (score <= 0) {
+				continue;
+			}
+
+			let definitions: ReadonlyArray<[string, ConstantDefinition]>;
+			if (hasDefinitionMatches) {
+				const rankedDefinitions = new Array<[string, ConstantDefinition]>();
+				for (const [, definitionData] of ranked) {
+					rankedDefinitions.push([definitionData.name, definitionData.definition]);
+				}
+
+				definitions = rankedDefinitions;
+			} else {
+				definitions = data.sortedDefinitions;
+			}
+
+			entries.push({
+				data,
+				result: {
+					definitions,
+					editor,
+					hasDefinitionMatches,
+					score,
+					sourceLabel: data.label,
+				},
+			});
 		}
 
-		groups.push({
-			definitions: hasDefinitionMatches
-				? rankedDefinitions.map(([, name, definition]) => [name, definition])
-				: getSortedDefinitions(editor),
-			editor,
-			hasDefinitionMatches,
-			score,
+		entries.sort((left, right) => {
+			if (left.result.hasDefinitionMatches !== right.result.hasDefinitionMatches) {
+				return left.result.hasDefinitionMatches;
+			}
+
+			if (left.result.score !== right.result.score) {
+				return left.result.score > right.result.score;
+			}
+
+			return compareCachedLabels(left.data, right.data);
 		});
 	}
 
-	groups.sort((left, right) => {
-		if (left.hasDefinitionMatches !== right.hasDefinitionMatches) {
-			return left.hasDefinitionMatches;
-		}
+	const groups = new Array<EditorSearchResult<T>>();
+	for (const entry of entries) {
+		groups.push(entry.result);
+	}
 
-		if (left.score !== right.score) {
-			return left.score > right.score;
-		}
-
-		return compareNames(
-			getEditorSourceLabel(left.editor.path),
-			getEditorSourceLabel(right.editor.path),
-		);
-	});
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cached results preserve the concrete editor type per call site
+	activeCache.lastGroups = groups;
+	activeCache.lastSignature = signature;
 	return groups;
 }
