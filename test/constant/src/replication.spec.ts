@@ -268,6 +268,50 @@ describe("constant replication", () => {
 			editorRemote.Destroy();
 		});
 
+		it("should authorize explicit server updates once with the target store", () => {
+			expect.hasAssertions();
+
+			const store = new ConstantStore(
+				"client",
+				{},
+				"src/client/constants.json",
+				"game.A",
+			).add("WALK_SPEED", 16);
+			let calls = 0;
+			let authorizedSourcePath: string | undefined;
+			const server = createConstantReplicationServer(store, {
+				canEdit: (_player, _request, constant) => {
+					calls++;
+					authorizedSourcePath = constant.getSourcePath();
+					return true;
+				},
+				syncOnPlayerAdded: false,
+			});
+			let receivedCount = 0;
+			const connection = constantRemote.OnClientEvent.Connect(() => {
+				receivedCount++;
+			});
+
+			constantRemote.FireServer(
+				createConstantUpdatePayload(
+					"client",
+					"WALK_SPEED",
+					24,
+					16,
+					"game.A",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(calls).toBe(1);
+			expect(authorizedSourcePath).toBe("game.A");
+			expect(store.build().WALK_SPEED).toBe(24);
+			expect(receivedCount).toBe(1);
+
+			server.disconnect();
+			connection.Disconnect();
+		});
+
 		it("should disconnect prevents further updates", () => {
 			expect.hasAssertions();
 
@@ -386,6 +430,123 @@ describe("constant replication", () => {
 			constantRemote.Destroy();
 			editorRemote.Destroy();
 		});
+
+		it("should drop client requests rejected by shared admission before firing", () => {
+			expect.hasAssertions();
+
+			const store = new ConstantStore(
+				"client",
+				{},
+				"src/client/constants.json",
+				"game.A",
+			).add("WALK_SPEED", 16);
+			const client = createConstantReplicationClient(store);
+			const requests = new Array<ConstantUpdatePayload>();
+			const connection = constantRemote.OnServerEvent.Connect((_player, payload) => {
+				if (typeIs(payload, "table") && "serializedValue" in payload) {
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MockRemoteEvent delivers the request table
+					requests.push(payload as ConstantUpdatePayload);
+				}
+			});
+
+			client.requestUpdate(
+				createConstantUpdatePayload(
+					"client",
+					"UNKNOWN",
+					24,
+					16,
+					"game.A",
+					"src/client/constants.json",
+				),
+			);
+			client.requestUpdate(
+				createConstantUpdatePayload(
+					"client",
+					"WALK_SPEED",
+					24,
+					16,
+					"game.B",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(requests.size()).toBe(0);
+
+			client.requestUpdate(
+				createConstantUpdatePayload(
+					"client",
+					"WALK_SPEED",
+					24,
+					16,
+					"game.A",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(requests.size()).toBe(1);
+			expect(requests[0]?.name).toBe("WALK_SPEED");
+
+			client.disconnect();
+			connection.Disconnect();
+		});
+
+		it("should use shared identity match for client bootstrap synchronization", () => {
+			expect.hasAssertions();
+
+			const store = new ConstantStore(
+				"client",
+				{},
+				"src/client/constants.json",
+				"game.A",
+			).add("SPEED", 16);
+			const client = createConstantReplicationClient(store);
+			let bootstraps = 0;
+			const connection = constantRemote.OnServerEvent.Connect((_player, payload) => {
+				if (!typeIs(payload, "table")) {
+					return;
+				}
+
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- MockRemoteEvent delivers the registration table
+				const registration = payload as Partial<ReplicatedEditorRegistrationPayload>;
+				if (registration.action === "register") {
+					bootstraps++;
+				}
+			});
+
+			task.wait(0.1);
+			const beforeMismatchWait = bootstraps;
+			constantRemote.FireAllClients(
+				createConstantUpdatePayload(
+					"client",
+					"SPEED",
+					30,
+					16,
+					"game.B",
+					"src/client/constants.json",
+				),
+			);
+			task.wait(0.6);
+
+			expect(bootstraps).toBeGreaterThan(beforeMismatchWait);
+
+			constantRemote.FireAllClients(
+				createConstantUpdatePayload(
+					"client",
+					"SPEED",
+					30,
+					16,
+					"game.A",
+					"src/client/constants.json",
+				),
+			);
+			const afterMatch = bootstraps;
+			task.wait(0.6);
+
+			expect(bootstraps).toBe(afterMatch);
+
+			client.disconnect();
+			connection.Disconnect();
+		});
 	});
 
 	describe("applyReplicationUpdate", () => {
@@ -457,6 +618,29 @@ describe("constant replication", () => {
 			expect(result).toBe(false);
 		});
 
+		it("should reject updates for mismatched persistPath through shared admission", () => {
+			expect.hasAssertions();
+
+			const store = new ConstantStore(
+				"client",
+				{},
+				"src/client/constants.json",
+				"game.A",
+			).add("WALK_SPEED", 16);
+
+			const result = applyReplicationUpdate(store, {
+				name: "WALK_SPEED",
+				persistPath: "src/client/other.json",
+				scope: "client",
+				serializedDefault: 16,
+				serializedValue: 24,
+				sourcePath: "game.A",
+			});
+
+			expect(result).toBe(false);
+			expect(store.build().WALK_SPEED).toBe(16);
+		});
+
 		it("should rejects updates for unknown constant name", () => {
 			expect.hasAssertions();
 
@@ -515,6 +699,78 @@ describe("constant replication", () => {
 	}
 
 	describe("replication relay", () => {
+		it("should authorize automatic relay updates once with the resolved mirrored store", () => {
+			expect.hasAssertions();
+
+			mockServices.RunService.IsServer.mockReturnValue(true);
+			let calls = 0;
+			let authorizedSourcePath: string | undefined;
+			const updates = new Array<ConstantUpdatePayload>();
+			const connection = constantRemote.OnClientEvent.Connect((payload) => {
+				typeAssertIs<ConstantUpdatePayload>(payload);
+				updates.push(payload);
+			});
+			configureAutomaticConstantReplication({
+				canEdit: (_player, _request, constant) => {
+					calls++;
+					authorizedSourcePath = constant?.getSourcePath();
+					return constant?.getSourcePath() === "owned";
+				},
+				canRegister: () => true,
+			});
+			constantRemote.FireServer(createClientRegistration());
+			constantRemote.FireServer(
+				createConstantUpdatePayload(
+					"client",
+					"SPEED",
+					30,
+					999,
+					"owned",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(calls).toBe(1);
+			expect(authorizedSourcePath).toBe("owned");
+			expect(updates[updates.size() - 1]?.serializedValue).toBe(30);
+
+			connection.Disconnect();
+			mockServices.RunService.IsServer.mockRestore();
+		});
+
+		it("should drop unauthorized automatic relay updates without broadcasting", () => {
+			expect.hasAssertions();
+
+			mockServices.RunService.IsServer.mockReturnValue(true);
+			configureAutomaticConstantReplication({
+				canEdit: () => false,
+				canRegister: () => true,
+			});
+			const updates = new Array<ConstantUpdatePayload>();
+			const connection = constantRemote.OnClientEvent.Connect((payload) => {
+				typeAssertIs<ConstantUpdatePayload>(payload);
+				updates.push(payload);
+			});
+			constantRemote.FireServer(createClientRegistration());
+			const updatesAfterRegistration = updates.size();
+			constantRemote.FireServer(
+				createConstantUpdatePayload(
+					"client",
+					"SPEED",
+					30,
+					999,
+					"owned",
+					"src/client/constants.json",
+				),
+			);
+
+			expect(updates.size()).toBe(updatesAfterRegistration);
+			expect(updates[0]?.serializedValue).toBe(24);
+
+			connection.Disconnect();
+			mockServices.RunService.IsServer.mockRestore();
+		});
+
 		it("should not let retries or another player replace an authorized group", () => {
 			expect.hasAssertions();
 

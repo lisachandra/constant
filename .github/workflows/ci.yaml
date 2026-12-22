@@ -52,22 +52,24 @@ jobs:
       # badge must not depend on the toolchain install that it reports on.
       - id: badge_info
         name: Get Badge Information
+        env:
+          TEST_RESULTS: ${{ needs.test.result }}
+          COVERAGE: ${{ needs.test.outputs.coverage }}
         run: |
-          echo "test_results=${{ needs.test.result }}" >> "$GITHUB_OUTPUT"
-          if [ "${{ needs.test.result }}" = "success" ]; then
-            echo "test_color=hsl(120, 100%, 40%)" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "test_results=$TEST_RESULTS" >> "$GITHUB_OUTPUT"
+          if [ "$TEST_RESULTS" = "success" ]; then
+            printf '%s\n' "test_color=hsl(120, 100%, 40%)" >> "$GITHUB_OUTPUT"
           else
-            echo "test_color=hsl(0, 100%, 40%)" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "test_color=hsl(0, 100%, 40%)" >> "$GITHUB_OUTPUT"
           fi
 
           VERSION=$(node -p "require('./package.json').version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-          COVERAGE="${{ needs.test.outputs.coverage }}"
           if [ -z "$COVERAGE" ] || [ "$COVERAGE" = "null" ]; then
-            echo "coverage=n/a" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "coverage=n/a" >> "$GITHUB_OUTPUT"
           else
-            echo "coverage=$COVERAGE" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "coverage=$COVERAGE" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create Test Coverage Badge
@@ -185,7 +187,7 @@ jobs:
           # recursive `pnpm -r test`, so including it runs every workspace twice.
           #
           # The default lane is the offline emulator backend: compiled Luau runs
-          # inside ree, so CI needs no Roblox credentials and no uploaded place.
+          # inside r-engine, so CI needs no Roblox credentials and no uploaded place.
           pnpm -r --stream --workspace-concurrency=1 test \
             --coverageReporters json-summary --coverageReporters json | tee test_results.txt
 

@@ -30,13 +30,13 @@ mise install
 
 This fetches every pinned binary, including two you will not find on npm:
 
-| Binary         | Role                                                        | Source          |
-| -------------- | ----------------------------------------------------------- | --------------- |
-| `sloptor`      | TypeScript→Luau compiler, type checker, declaration emitter | release fork    |
-| `ree`          | roblox-engine-emulator; runs the default test lane offline  | release fork    |
-| `rojo`, `lune` | project build, Luau scripting                               | public releases |
+| Binary         | Role                                                        | Source           |
+| -------------- | ----------------------------------------------------------- | ---------------- |
+| `sloptor`      | TypeScript→Luau compiler, type checker, declaration emitter | release fork     |
+| `r-engine`     | emulated Roblox engine; runs the default test lane offline  | upstream release |
+| `rojo`, `lune` | project build, Luau scripting                               | public releases  |
 
-**Done when:** `sloptor version`, `ree --version`, and `rojo --version` all
+**Done when:** `sloptor version`, `r-engine --version`, and `rojo --version` all
 print a version.
 
 ## 2. Project setup
@@ -60,7 +60,7 @@ for local development:
 | `ROBLOX_UNIVERSE_ID`        | Open Cloud test lane, release workflow gate |
 | `ROBLOX_PLACE_ID`           | Open Cloud test lane, release workflow gate |
 
-The default lane needs none of these: `pnpm test` runs offline inside `ree`.
+The default lane needs none of these: `pnpm test` runs offline inside `r-engine`.
 The Open Cloud triple is only read by the Studio/Open Cloud lane and by the
 release workflow's optional test gate.
 
@@ -74,9 +74,9 @@ pnpm --filter @lisachandra/test-<name> test            # one workspace
 pnpm --filter @lisachandra/test-<name> test --testPathPattern "<pattern>"
 ```
 
-The default lane runs compiled Luau inside `ree`, offline. Specs listed in
-`reeParityPaths` (`jest.shared.ts`) are skipped by the emulator and run against
-a real Studio install with `--backend studio`, because ree does not emulate
+The default lane runs compiled Luau inside `r-engine`, offline. Specs listed in
+`emulatorParityPaths` (`jest.shared.ts`) are skipped by the emulator and run against
+a real Studio install with `--backend studio`, because r-engine does not emulate
 everything — see `docs/agents/offline-runtime-spike.md`.
 
 **Done when:** `pnpm test` is green.
@@ -107,7 +107,7 @@ everything — see `docs/agents/offline-runtime-spike.md`.
 
 **Done when:** `pnpm test --filter @lisachandra/test-<name>` is green.
 
-## 6. Studio lane (only when ree disagrees)
+## 6. Studio lane (only when r-engine disagrees)
 
 ```bash
 pnpm --filter @lisachandra/test-<name> test -- --backend studio
@@ -145,6 +145,6 @@ Requires `NPM_TOKEN`; the test gate runs when the Open Cloud triple is present.
 | `sloptor: not found`                       | mise not activated                         | `mise install`, then `mise trust`                           |
 | Build emits `.luau` but plugins do nothing | missing `rotor.toml` with a plugin section | restore `rotor.toml` — it is load-bearing                   |
 | `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`        | CRLF in `patches/**`                       | `.gitattributes` pins `patches/** text eol=lf`; re-checkout |
-| Test spec fails only on emulator           | ree parity gap                             | add the path to `reeParityPaths`, log it in the ledger      |
+| Test spec fails only on emulator           | r-engine parity gap                        | add the path to `emulatorParityPaths`, log it in the ledger |
 | `no tests found` in an unrelated workspace | root test fans the pattern out             | filter to one workspace first, or pass `--passWithNoTests`  |
 | Instance name rejected on Windows          | `$path` node name contains `:`             | rename the node — `:` is not a valid directory character    |

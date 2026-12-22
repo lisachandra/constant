@@ -25,20 +25,25 @@ describe("end-to-end persistence", () => {
 		expect.hasAssertions();
 
 		const calls = new Array<{ body: string; method: string; url: string }>();
-		const [mockRequestAsync] = jest.fn(function (
-			this: HttpService,
-			options: RequestAsyncRequest,
-		): RequestAsyncResponse {
-			calls.push({
-				body: options.Body ?? "",
-				method: options.Method ?? "",
-				url: tostring(options.Url),
-			});
-			return { Body: "", Headers: {}, StatusCode: 200, StatusMessage: "OK", Success: true };
-		});
+		const requestAsyncMock = {
+			RequestAsync(this: HttpService, options: RequestAsyncRequest): RequestAsyncResponse {
+				calls.push({
+					body: options.Body ?? "",
+					method: options.Method ?? "",
+					url: tostring(options.Url),
+				});
+				return {
+					Body: "",
+					Headers: {},
+					StatusCode: 200,
+					StatusMessage: "OK",
+					Success: true,
+				};
+			},
+		};
 
 		let requestAsync = getMember(HttpService, "RequestAsync");
-		HttpService.RequestAsync = mockRequestAsync;
+		HttpService.RequestAsync = requestAsyncMock.RequestAsync;
 
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginCoordinator(
@@ -73,20 +78,25 @@ describe("end-to-end persistence", () => {
 		expect.hasAssertions();
 
 		const calls = new Array<{ body: string; method: string; url: string }>();
-		const [mockRequestAsync] = jest.fn(function (
-			this: HttpService,
-			options: RequestAsyncRequest,
-		): RequestAsyncResponse {
-			calls.push({
-				body: options.Body ?? "",
-				method: options.Method ?? "",
-				url: tostring(options.Url),
-			});
-			return { Body: "", Headers: {}, StatusCode: 200, StatusMessage: "OK", Success: true };
-		});
+		const requestAsyncMock = {
+			RequestAsync(this: HttpService, options: RequestAsyncRequest): RequestAsyncResponse {
+				calls.push({
+					body: options.Body ?? "",
+					method: options.Method ?? "",
+					url: tostring(options.Url),
+				});
+				return {
+					Body: "",
+					Headers: {},
+					StatusCode: 200,
+					StatusMessage: "OK",
+					Success: true,
+				};
+			},
+		};
 
 		let requestAsync = getMember(HttpService, "RequestAsync");
-		HttpService.RequestAsync = mockRequestAsync;
+		HttpService.RequestAsync = requestAsyncMock.RequestAsync;
 
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginCoordinator(
@@ -136,16 +146,21 @@ describe("end-to-end persistence", () => {
 		expect.hasAssertions();
 
 		const calls = new Array<{ body: string; url: string }>();
-		const [mockRequestAsync] = jest.fn(function (
-			this: HttpService,
-			options: RequestAsyncRequest,
-		): RequestAsyncResponse {
-			calls.push({ body: options.Body ?? "", url: tostring(options.Url) });
-			return { Body: "", Headers: {}, StatusCode: 200, StatusMessage: "OK", Success: true };
-		});
+		const requestAsyncMock = {
+			RequestAsync(this: HttpService, options: RequestAsyncRequest): RequestAsyncResponse {
+				calls.push({ body: options.Body ?? "", url: tostring(options.Url) });
+				return {
+					Body: "",
+					Headers: {},
+					StatusCode: 200,
+					StatusMessage: "OK",
+					Success: true,
+				};
+			},
+		};
 
 		let requestAsync = getMember(HttpService, "RequestAsync");
-		HttpService.RequestAsync = mockRequestAsync;
+		HttpService.RequestAsync = requestAsyncMock.RequestAsync;
 
 		const event = new Instance("BindableEvent");
 		const coordinator = createConstantPluginCoordinator(
