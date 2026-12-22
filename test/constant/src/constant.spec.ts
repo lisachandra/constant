@@ -39,6 +39,9 @@ const _snapshotReadonlyCheck: ExpectType<
 		}
 	>
 > = true;
+type _NoSourcePathSetter = ExpectType<
+	Equal<"setSourcePath" extends keyof Constant ? true : false, false>
+>;
 
 const CLIENT_PERSIST_PATH = "src/client/constants.json";
 
@@ -70,6 +73,16 @@ describe("constant", () => {
 
 		expect(constants.getScope()).toBe(RunService.IsClient() ? "client" : "server");
 		expect(constants.getPersistPath()).toBe(activePersistPath);
+	});
+
+	it("should constant keep its constructor sourcePath identity immutable", () => {
+		expect.hasAssertions();
+
+		const constants = createClientGroup("game.TestScript").add("WALK_SPEED", 16);
+
+		expect(constants.getSourcePath()).toBe("game.TestScript");
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- probes a removed public member at runtime
+		expect((constants as unknown as Record<string, unknown>).setSourcePath).toBeUndefined();
 	});
 
 	it("should group can seed persisted values and defaults through the facade", () => {

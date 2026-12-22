@@ -3,16 +3,16 @@ import { defineConfig } from "@isentinel/jest-roblox";
 const isCi = process.env["CI"] !== undefined && process.env["CI"] !== "";
 
 /*
- * Specs the emulator lane cannot run yet — ree parity gaps, each with a
+ * Specs the emulator lane cannot run yet — r-engine parity gaps, each with a
  * captured failure signature in docs/agents/offline-runtime-spike.md.
  *
  * NOTE FOR AGENTS:
- * Implementing spec that fails on Roblox engine gap (ree parity)? Add the spec
- * path here with a one-line comment naming what ree does not do.
+ * Implementing spec that fails on Roblox engine gap (r-engine parity)? Add the
+ * spec path here with a one-line comment naming what r-engine does not do.
  */
-const reeParityPaths: Array<string> = [
+const emulatorParityPaths: Array<string> = [
 	/*
-	 * ree does not emulate HttpService.RequestAsync, so the end-to-end
+	 * r-engine does not emulate HttpService.RequestAsync, so the end-to-end
 	 * persistence spec cannot install its request mock.
 	 */
 	"src/e2e.spec.ts",
@@ -21,13 +21,17 @@ const reeParityPaths: Array<string> = [
 export default defineConfig({
 	/*
 	 * Default lane: the emulator backend stages the compiled out/ tree and runs
-	 * it inside ree — offline, no Studio roundtrip. Parity gaps are listed per
-	 * package in docs/agents/offline-runtime-spike.md.
+	 * it inside r-engine — offline, no Studio roundtrip. Parity gaps are listed
+	 * per package in docs/agents/offline-runtime-spike.md.
 	 */
 	backend: "emulator",
 	emulator: {
-		ignorePatterns: [...reeParityPaths],
-		reePath: "ree",
+		ignorePatterns: [...emulatorParityPaths],
+		/*
+		 * @isentinel/jest-roblox names this option reePath; it is the emulator
+		 * executable to spawn, pinned as r-engine in mise.toml.
+		 */
+		reePath: "r-engine",
 		reflectionPath: "../../scripts/emulator/reflection.json",
 		seconds: 30,
 	},

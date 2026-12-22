@@ -70,6 +70,7 @@ overrides:
     eslint-plugin-arrow-return-style-x>@typescript-eslint/utils: 8.72.0
 
 patchedDependencies:
+    "@isentinel/jest-roblox@0.4.12-fork.1": patches/@isentinel__jest-roblox@0.4.12-fork.1.patch
     "@rbxts-js/expect@3.16.0-ts.1": patches/@rbxts-js__expect@3.16.0-ts.1.patch
     "@rbxts-js/jest-mock@3.16.0-ts.1": patches/@rbxts-js__jest-mock@3.16.0-ts.1.patch
     "@rbxts-js/jest-runner@3.16.0-ts.1": patches/@rbxts-js__jest-runner@3.16.0-ts.1.patch

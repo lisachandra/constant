@@ -18,7 +18,12 @@ import type { Constant } from "./facade";
 import { getConstantStore, wrapConstantStore } from "./facadeAccess";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import type { ConstantReplicatedEditorOptions } from "./replication";
-import type { ConstantDefinition } from "./types";
+import type { ConstantStore } from "./store";
+import type {
+	ConstantDefinition,
+	ConstantReplicationUpdate,
+	SupportedPrimitive,
+} from "./types";
 
 export interface ReplicationPolicy {
 	readonly canEdit?: (
@@ -36,6 +41,18 @@ export interface ReplicationPolicy {
 export type ReplicationMessage =
 	| { readonly kind: "update"; readonly payload: ConstantUpdatePayload }
 	| { readonly kind: "registration"; readonly payload: ReplicatedEditorRegistrationPayload };
+
+export type ReplicationUpdateAdmission =
+	| {
+			readonly allowed: false;
+			readonly identityMatches: boolean;
+	  }
+	| {
+			readonly allowed: true;
+			readonly commit: () => void;
+			readonly definition: ConstantDefinition;
+			readonly identityMatches: true;
+	  };
 
 export type ReplicationAdmission =
 	| { readonly allowed: false; readonly identityMatches: boolean }
@@ -93,6 +110,54 @@ function canApplySerializedValue(
 	);
 }
 
+/**
+ * Decides whether an update belongs to a store and may be applied. Identity is matched before
+ * authorization; authorization runs once with the resolved store; definition and serialized value
+ * validation follow. Wire bounds and request budgets are validated by the caller.
+ */
+export function admitReplicationUpdate<T extends object>(
+	constant: ConstantStore<T>,
+	payload: ConstantReplicationUpdate,
+	authorize?: (constant: ConstantStore<T>) => boolean,
+): ReplicationUpdateAdmission {
+	if (payload.scope !== constant.getScope()) {
+		return { allowed: false, identityMatches: false };
+	}
+
+	if (payload.sourcePath !== constant.getSourcePath()) {
+		return { allowed: false, identityMatches: false };
+	}
+
+	if (payload.persistPath !== constant.getPersistPath()) {
+		return { allowed: false, identityMatches: false };
+	}
+
+	if (authorize && !authorize(constant)) {
+		return { allowed: false, identityMatches: true };
+	}
+
+	const definition = constant.getDefinitions().get(payload.name);
+	if (!definition || !canApplySerializedValue(definition, payload.serializedValue)) {
+		return { allowed: false, identityMatches: true };
+	}
+
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
+	const value = deserializeConstant(
+		payload.serializedValue,
+		definition.defaultValue,
+	) as SupportedPrimitive & T[keyof T & string];
+	return {
+		allowed: true,
+		commit: () => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of T
+			const name = payload.name as keyof T & string;
+			constant.updateValue(name, value);
+		},
+		definition,
+		identityMatches: true,
+	};
+}
+
 export interface ReplicationAdmissionInput {
 	readonly allowRegistration: boolean;
 	readonly canClaimMirror?: (player: Player, storageKey: string) => boolean;
@@ -117,25 +182,25 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 			return { allowed: false, identityMatches: false };
 		}
 
-		if (
-			input.player !== undefined &&
-			(input.policy.canEdit === undefined ||
-				!input.policy.canEdit(input.player, request, target))
-		) {
-			return { allowed: false, identityMatches: true };
-		}
-
 		const store = getConstantStore(target);
-		const definition = store.getDefinitions().get(request.name);
-		if (
-			definition === undefined ||
-			!canApplySerializedValue(definition, request.serializedValue)
-		) {
-			return { allowed: false, identityMatches: true };
+		const player = input.player;
+		const admission = admitReplicationUpdate(
+			store,
+			request,
+			player === undefined
+				? undefined
+				: () => input.policy.canEdit?.(player, request, target) ?? false,
+		);
+		if (!admission.allowed) {
+			return { allowed: false, identityMatches: admission.identityMatches };
 		}
 
+		const definition = admission.definition;
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
-		const nextValue = deserializeConstant(request.serializedValue, definition.defaultValue);
+		const nextValue = deserializeConstant(
+			request.serializedValue,
+			definition.defaultValue,
+		) as SupportedPrimitive;
 		const approved = createConstantUpdatePayload(
 			target.getScope(),
 			request.name,
@@ -148,10 +213,7 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 		return {
 			allowed: true,
 			approved,
-			commit: () => {
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- definition came from this store, so the name is a key of its generic
-				store.updateValue(request.name as never, nextValue as never);
-			},
+			commit: admission.commit,
 			constant: target,
 			kind: "update",
 			request,

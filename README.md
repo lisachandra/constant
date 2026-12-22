@@ -255,6 +255,9 @@ configureAutomaticConstantReplication({
 ```
 
 The relay validates bounded payloads before permission callbacks, store creation, or broadcast.
+Each update is then admitted by matching its scope, source path, and persist path to a resolved
+store; `canEdit` runs once with that store before the constant name and value are validated.
+Requests with no matching store or mismatched identity do not invoke `canEdit`.
 Each automatic client group belongs to its registering player; duplicate bootstrap requests do not
 replace it, and another player cannot claim or update it. Registrations allow at most 128
 definitions, each player may own at most 32 groups, and the automatic relay accepts at most 30

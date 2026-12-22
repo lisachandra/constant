@@ -1,0 +1,33 @@
+diff --git a/dist/run-D5ZrjPEA.mjs b/dist/run-D5ZrjPEA.mjs
+--- a/dist/run-D5ZrjPEA.mjs
++++ b/dist/run-D5ZrjPEA.mjs
+@@ -22563,9 +22563,12 @@
+ 		Context.StandIn(getDataModelService, fakeGetDataModelServiceSource)
+ 	end
+ 
+-	-- loadmodule polyfill: ree has no debug.loadmodule and stubs loadstring.
++	-- loadmodule polyfill: older emulators have no debug.loadmodule and stub
++	-- loadstring; install it only when the engine does not already provide one
++	-- (r-engine exposes a native function and its debug table is readonly).
+ 	-- Compile via StandIn+require on a throwaway ModuleScript; Studio's
+ 	-- debug.loadmodule binds env.script, which the runner relies on.
++	if debug.loadmodule == nil then
+ 	debug.loadmodule = function(m)
+ 		local holder = Instance.new("ModuleScript")
+ 		holder.Name = m.Name
+@@ -22595,6 +22598,7 @@
+ 		}, { __index = env }))
+ 		return fn, nil, nil
+ 	end
++	end
+ 
+ 	local runnerPath = Context.runnerPath
+ 	local Jest = require(resolveInstance(runnerPath))
+@@ -23141,6 +23145,7 @@
+ 		const outcome = await (await this.launch({
+ 			args: [
+ 				"run",
++				"--load-module",
+ 				"--harness",
+ 				prepared.harnessPath,
+ 				...prepared.mountArgs,

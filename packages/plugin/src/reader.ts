@@ -20,7 +20,7 @@ export interface ConstantIoServeReader {
 }
 
 export function createIoServeReader(
-	send: ConstantIoServeReader["read"],
+	send: (request: ConstantIoServeReadRequest) => string | undefined,
 ): ConstantPersistenceReader {
 	return {
 		read(path) {

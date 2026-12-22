@@ -6,6 +6,8 @@ _.file = { path = ".env", redact = true }
 "github:lune-org/lune" = "0.11.1"
 "github:rojo-rbx/rojo" = "7.7.0"
 "github:Anime-Vanguards/r-object" = "0.31.0"
+# r-engine backs the offline test lane; scripts/emulator/reflection.json must be
+# re-copied from the same release on every bump.
 "github:Anime-Vanguards/r-engine" = "0.33.0"
 "github:Anime-Vanguards/r-interface" = "0.31.0"
 bun = "1.4.4"
@@ -20,3 +22,4 @@ version = "3.0.0-beta.4-fork.4"
 [tools."github:lisachandra/sloptor".platforms]
 windows-x64 = { asset_pattern = "*windows-amd64.zip" }
 linux-x64 = { asset_pattern = "*linux-amd64.tar.gz" }
+
