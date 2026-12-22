@@ -19,11 +19,7 @@ import { getConstantStore, wrapConstantStore } from "./facadeAccess";
 import { createEditorId, createStoreFromRegistration } from "./registration";
 import type { ConstantReplicatedEditorOptions } from "./replication";
 import type { ConstantStore } from "./store";
-import type {
-	ConstantDefinition,
-	ConstantReplicationUpdate,
-	SupportedPrimitive,
-} from "./types";
+import type { ConstantDefinition, ConstantReplicationUpdate, SupportedPrimitive } from "./types";
 
 export interface ReplicationPolicy {
 	readonly canEdit?: (
@@ -200,7 +196,7 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 		const nextValue = deserializeConstant(
 			request.serializedValue,
 			definition.defaultValue,
-		) as SupportedPrimitive;
+		);
 		const approved = createConstantUpdatePayload(
 			target.getScope(),
 			request.name,
