@@ -193,10 +193,7 @@ export function admitReplicationMessage(input: ReplicationAdmissionInput): Repli
 
 		const definition = admission.definition;
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated against definition.defaultValue above
-		const nextValue = deserializeConstant(
-			request.serializedValue,
-			definition.defaultValue,
-		);
+		const nextValue = deserializeConstant(request.serializedValue, definition.defaultValue);
 		const approved = createConstantUpdatePayload(
 			target.getScope(),
 			request.name,
