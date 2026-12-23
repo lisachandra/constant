@@ -86,7 +86,7 @@ catalogs:
       version: 1.6.0
     '@rbxts/types':
       specifier: latest
-      version: 1.0.965
+      version: 1.0.966
     '@types/node':
       specifier: 24.19.2
       version: 24.19.2
@@ -189,7 +189,7 @@ importers:
         version: 3.0.0
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/compiler-types':
         specifier: 'catalog:'
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
@@ -198,7 +198,7 @@ importers:
         version: 1.6.0
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -262,7 +262,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/compiler-types':
         specifier: 'catalog:'
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
@@ -277,7 +277,7 @@ importers:
         version: 1.6.0
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       shx:
         specifier: 'catalog:'
         version: 0.4.0
@@ -289,7 +289,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/compiler-types':
         specifier: 'catalog:'
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
@@ -298,7 +298,7 @@ importers:
         version: 1.6.0
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       shx:
         specifier: 'catalog:'
         version: 0.4.0
@@ -314,7 +314,7 @@ importers:
         version: 1.2.0(typescript@6.0.3)
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/compiler-types':
         specifier: 'catalog:'
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
@@ -323,7 +323,7 @@ importers:
         version: 1.6.0
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       shx:
         specifier: 'catalog:'
         version: 0.4.0
@@ -338,13 +338,13 @@ importers:
         version: link:../../packages/constant-protocol
       '@lisachandra/core':
         specifier: 'catalog:'
-        version: 0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)
+        version: 0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)
       '@lisachandra/test':
         specifier: 'catalog:'
-        version: 0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/jest':
         specifier: 'catalog:'
         version: 3.16.0-ts.1
@@ -366,7 +366,7 @@ importers:
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       io-serve:
         specifier: 'catalog:'
         version: 1.1.2(supports-color@7.2.0)
@@ -387,7 +387,7 @@ importers:
         version: link:../../packages/plugin
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/services':
         specifier: 'catalog:'
         version: 1.6.0
@@ -400,7 +400,7 @@ importers:
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       io-serve:
         specifier: 'catalog:'
         version: 1.1.2(supports-color@7.2.0)
@@ -421,16 +421,16 @@ importers:
         version: link:../../packages/constant-protocol
       '@lisachandra/core':
         specifier: 'catalog:'
-        version: 0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)
+        version: 0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)
       '@lisachandra/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin
       '@lisachandra/test':
         specifier: 'catalog:'
-        version: 0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@lisachandra/types':
         specifier: 'catalog:'
-        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+        version: 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/jest':
         specifier: 'catalog:'
         version: 3.16.0-ts.1
@@ -452,7 +452,7 @@ importers:
         version: 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
       '@rbxts/types':
         specifier: 'catalog:'
-        version: 1.0.965
+        version: 1.0.966
       io-serve:
         specifier: 'catalog:'
         version: 1.1.2(supports-color@7.2.0)
@@ -2365,8 +2365,8 @@ packages:
   '@rbxts/t@3.2.1':
     resolution: {integrity: sha512-/fnf2QSx+TI3HSJ6QW2ikvGQk0mlx/63UXo60pLAKGqbxXiAuTJh88bpKpHw6aCzfFLJAwrVIcgCUOokLMPcag==}
 
-  '@rbxts/types@1.0.965':
-    resolution: {integrity: sha512-/k+8NhlT3aEoR5O+1kiAtpNrWcOy7gFTz1rMvlPuDOYQ2VTnNf/jWuRyE+QTX02RLAoRULk8GFHQ2JwF5JQ8wg==}
+  '@rbxts/types@1.0.966':
+    resolution: {integrity: sha512-C3kbPH24sPfDMoLOkmr/Ffah62ymc1Egk/6L39Y7eApKvxqvDkPUnhRmIdiu59EwxL7QEgWX2+c3csE+h0DuMQ==}
 
   '@rbxts/validate-tree@2.0.2':
     resolution: {integrity: sha512-OA0E9ZjEeOpPa3XeV5/oC51aro2QFcL5dItufbagYZW8TOsX8C+FDXLx+A/ulMwcF42WcFNcQybxzcWSS/QSrA==}
@@ -2854,8 +2854,8 @@ packages:
   bl@4.1.0:
     resolution: {integrity: sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w==}
 
-  body-parser@1.20.5:
-    resolution: {integrity: sha512-3grm+/2tUOvu2cjJkvsIxrv/wVpfXQW4PsQHYm7yk4vfpu7Ekl6nEsYBoJUL6qDwZUx8wUhQ8tR2qz+ad9c9OA==}
+  body-parser@1.20.9:
+    resolution: {integrity: sha512-FISIQxV5u91Y9gvuFq3q/tA/qTqLJn3AhRcEvyozyhJTh5OBFFtv827AdHU7Rbyct4r+Ba1/99oFa1Y3yuFsdw==}
     engines: {node: '>= 0.8', npm: 1.2.8000 || >= 1.4.16}
 
   brace-expansion@2.1.4:
@@ -4737,8 +4737,8 @@ packages:
     resolution: {integrity: sha512-V/yCWTTF7VJ9hIh18Ugr2zhJMP01MY7c5kh4J870L7imm6/DIzBsNLTXzMwUA3yZ5b/KBqLx8Kp3uRvd7xSe3Q==}
     engines: {node: '>=0.6'}
 
-  qs@6.15.1:
-    resolution: {integrity: sha512-6YHEFRL9mfgcAvql/XhwTvf5jKcOiiupt2FiJxHkiX1z4j7WL8J/jRHYLluORvc1XxB5rV20KoeK00gVJamspg==}
+  qs@6.16.3:
+    resolution: {integrity: sha512-sW09qAaIaVrB8p5tTWxx32sY5b0gZnF2tMBX/vwlv4iv5lvri8GnpYWKRKunDgrOF0YgjFZOPvUh8/QMmYhoww==}
     engines: {node: '>=0.6'}
 
   quansync@0.2.11:
@@ -4922,6 +4922,10 @@ packages:
 
   side-channel@1.1.0:
     resolution: {integrity: sha512-ZX99e6tRweoUXqR+VBrslhda51Nh5MTQwou5tnUDgbtyM0dBgmhEDtWGP/xbKn6hqfPRHujUNwz5fy/wbbhnpw==}
+    engines: {node: '>= 0.4'}
+
+  side-channel@1.1.1:
+    resolution: {integrity: sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ==}
     engines: {node: '>= 0.4'}
 
   signal-exit@3.0.7:
@@ -6419,10 +6423,10 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lisachandra/core@0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)':
+  '@lisachandra/core@0.1.1(@flamework/core@1.3.2)(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/centurion@1.0.1)(@rbxts/crate@1.0.3-rc.1)(@rbxts/lapis@0.3.8(@rbxts/t@3.2.1))(@rbxts/lemon-signal@1.2.0)(@rbxts/log@0.6.3)(@rbxts/luau-polyfill@1.1.3)(@rbxts/matter@0.8.5)(@rbxts/message-templates@0.3.2)(@rbxts/object-cache@1.4.5)(@rbxts/services@1.6.0)(@rbxts/sift@0.0.11)(@rbxts/t@3.2.1)(@rbxts/validate-tree@2.0.2)(type-fest@5.8.0)':
     dependencies:
       '@flamework/core': 1.3.2
-      '@lisachandra/types': 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+      '@lisachandra/types': 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/centurion': 1.0.1
       '@rbxts/crate': 1.0.3-rc.1
       '@rbxts/lapis': 0.3.8(@rbxts/t@3.2.1)
@@ -6447,9 +6451,9 @@ snapshots:
       - '@daytona/sdk'
       - '@vercel/sandbox'
 
-  '@lisachandra/test@0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.965)(type-fest@5.8.0)':
+  '@lisachandra/test@0.1.0(@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0))(@rbxts/jest-globals@3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox-fire@0.1.4)(@rbxts/react-testing-library@12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)(@rbxts/services@1.6.0)(@rbxts/types@1.0.966)(type-fest@5.8.0)':
     dependencies:
-      '@lisachandra/types': 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)
+      '@lisachandra/types': 0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)
       '@rbxts/jest': 3.16.0-ts.1
       '@rbxts/jest-globals': 3.16.0-ts.1(patch_hash=d42fa3158b6373f2ccc3e1d6b4a349da546dbc66e3412add2bc04fe7c973caf0)
       '@rbxts/luau-polyfill': 1.1.3
@@ -6457,14 +6461,14 @@ snapshots:
       '@rbxts/react-roblox-fire': 0.1.4
       '@rbxts/react-testing-library': 12.1.5-rc.6(@rbxts/dom-testing-library@8.16.0-ts.2(@rbxts-js/dom-testing-library-lua@8.16.0-ts.3)(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react@17.3.7-ts.2))(@rbxts/jest@3.16.0-ts.1)(@rbxts/luau-polyfill@1.1.3)(@rbxts/react-roblox@17.3.7-ts.2(@rbxts/react@17.3.7-ts.2))(@rbxts/react@17.3.7-ts.2)
       '@rbxts/services': 1.6.0
-      '@rbxts/types': 1.0.965
+      '@rbxts/types': 1.0.966
       type-fest: 5.8.0
 
-  '@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.965)(type-fest@5.8.0)':
+  '@lisachandra/types@0.1.1(@rbxts/compiler-types@3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def))(@rbxts/matter@0.8.5)(@rbxts/types@1.0.966)(type-fest@5.8.0)':
     dependencies:
       '@rbxts/compiler-types': 3.0.0-types.0(patch_hash=0d8d8eb4669cdbb61dfb75f418335f53dded4eeb9a5780274767148143949def)
       '@rbxts/matter': 0.8.5
-      '@rbxts/types': 1.0.965
+      '@rbxts/types': 1.0.966
       type-fest: 5.8.0
 
   '@manypkg/find-root@1.1.0':
@@ -7345,7 +7349,7 @@ snapshots:
 
   '@rbxts/t@3.2.1': {}
 
-  '@rbxts/types@1.0.965': {}
+  '@rbxts/types@1.0.966': {}
 
   '@rbxts/validate-tree@2.0.2': {}
 
@@ -7842,7 +7846,7 @@ snapshots:
       inherits: 2.0.4
       readable-stream: 3.6.2
 
-  body-parser@1.20.5(supports-color@7.2.0):
+  body-parser@1.20.9(supports-color@7.2.0):
     dependencies:
       bytes: 3.1.2
       content-type: 1.0.5
@@ -7852,7 +7856,7 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.4.24
       on-finished: 2.4.1
-      qs: 6.15.1
+      qs: 6.16.3
       raw-body: 2.5.3
       type-is: 1.6.18
       unpipe: 1.0.0
@@ -8721,7 +8725,7 @@ snapshots:
     dependencies:
       accepts: 1.3.8
       array-flatten: 1.1.1
-      body-parser: 1.20.5(supports-color@7.2.0)
+      body-parser: 1.20.9(supports-color@7.2.0)
       content-disposition: 0.5.4
       content-type: 1.0.5
       cookie: 0.7.2
@@ -9070,7 +9074,7 @@ snapshots:
 
   io-serve@1.1.2(supports-color@7.2.0):
     dependencies:
-      body-parser: 1.20.5(supports-color@7.2.0)
+      body-parser: 1.20.9(supports-color@7.2.0)
       chalk: 2.4.2
       express: 4.22.1(supports-color@7.2.0)
       fs-extra: 7.0.1
@@ -10066,9 +10070,10 @@ snapshots:
     dependencies:
       side-channel: 1.1.0
 
-  qs@6.15.1:
+  qs@6.16.3:
     dependencies:
-      side-channel: 1.1.0
+      es-define-property: 1.0.1
+      side-channel: 1.1.1
 
   quansync@0.2.11: {}
 
@@ -10264,6 +10269,14 @@ snapshots:
       side-channel-map: 1.0.1
 
   side-channel@1.1.0:
+    dependencies:
+      es-errors: 1.3.0
+      object-inspect: 1.13.4
+      side-channel-list: 1.0.1
+      side-channel-map: 1.0.1
+      side-channel-weakmap: 1.0.2
+
+  side-channel@1.1.1:
     dependencies:
       es-errors: 1.3.0
       object-inspect: 1.13.4
